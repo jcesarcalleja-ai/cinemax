@@ -12,7 +12,7 @@ import {
   SubtitlesIcon,
   VolumeIcon,
 } from '../components/Icons'
-import { getStream, qualityName, STREAMS, subtitleUrl, type Stream } from '../data/streams'
+import { getStream, qualityName, qualityText, STREAMS, subtitleUrl, type Stream } from '../data/streams'
 import { useAsync } from '../hooks/useAsync'
 import { api, backdropSrc, posterSrc } from '../lib/tmdb'
 import type { MovieDetails } from '../lib/types'
@@ -31,6 +31,15 @@ const VOLUME_ADJUSTABLE = (() => {
     const v = document.createElement('video')
     v.volume = 0.5
     return v.volume === 0.5
+  } catch {
+    return false
+  }
+})()
+
+/** Safari (iPhone, iPad, Mac) reproduce HLS por sí mismo; en el resto se usa hls.js, que se descarga solo si hace falta. */
+const NATIVE_HLS = (() => {
+  try {
+    return document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== ''
   } catch {
     return false
   }
@@ -66,7 +75,7 @@ function NotAvailable({ movie, id }: { movie?: MovieDetails; id: number }) {
       <div className="relative px-6 pt-[calc(var(--safe-top)+30vh)] text-center">
         <h1 className="text-2xl font-extrabold">{movie?.title ?? ' '}</h1>
         <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-neutral-300">
-          Esta película todavía no está disponible para ver en CINEMAX.
+          Esta película todavía no está disponible gratuitamente en CINEMAX.
         </p>
         <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-muted">
           Solo reproducimos películas de dominio público en España, con licencia abierta o cuya reproducción esté
@@ -194,6 +203,38 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
   useEffect(() => () => window.clearTimeout(hideTimer.current), [])
   const showControls = visible || !playing || !!sheet || ended || !!error
 
+  /* ---------- HLS fuera de Safari: hls.js (se carga solo si hace falta) ---------- */
+  const useHlsJs = !!source.hls && !NATIVE_HLS
+  const [hlsNonce, setHlsNonce] = useState(0)
+  const hlsFailRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (!useHlsJs) return
+    const v = videoRef.current
+    if (!v) return
+    let dead = false
+    let hls: { destroy: () => void } | undefined
+    import('hls.js').then(({ default: Hls }) => {
+      if (dead) return
+      if (!Hls.isSupported()) return hlsFailRef.current()
+      const h = new Hls({ capLevelToPlayerSize: true })
+      hls = h
+      let recovered = false
+      h.on(Hls.Events.ERROR, (_e, d) => {
+        if (!d.fatal) return
+        if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
+          recovered = true
+          h.recoverMediaError()
+        } else hlsFailRef.current()
+      })
+      h.loadSource(source.url)
+      h.attachMedia(v)
+    }, () => hlsFailRef.current())
+    return () => {
+      dead = true
+      hls?.destroy()
+    }
+  }, [useHlsJs, source.url, hlsNonce])
+
   /* ---------- Subtítulos: solo se muestra la pista elegida ---------- */
   const applySubs = useCallback(() => {
     const v = videoRef.current
@@ -279,7 +320,7 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
     setPrefs({ quality: i === version.sources.length - 1 && i > 0 ? 'min' : 'max' })
     switchSource(() => setQIdx(i))
     setSheet(null)
-    setToast(`Calidad: ${qualityName(version.sources[i])} · ${version.sources[i].width}×${version.sources[i].height}`)
+    setToast(`Calidad: ${qualityText(version.sources[i])}`)
   }
   const chooseVersion = (vid: string) => {
     if (vid === versionId) return setSheet(null)
@@ -330,7 +371,7 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
     const v = videoRef.current
     const n = (tries.current.get(source.url) ?? 0) + 1
     tries.current.set(source.url, n)
-    if (n <= 2 && v) {
+    if (n <= 2 && v && !useHlsJs) {
       // Antes de bajar la calidad, se reintenta la misma fuente
       pending.current = { t: lastTime.current, play: started }
       setWaiting(true)
@@ -347,6 +388,9 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
       setError('No se ha podido cargar el vídeo. Puede ser un fallo momentáneo de la fuente o de tu conexión.')
     }
   }
+  useEffect(() => {
+    hlsFailRef.current = onError
+  })
   const retry = () => {
     failed.current.clear()
     tries.current.clear()
@@ -355,7 +399,8 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
     const v = videoRef.current
     if (v) {
       pending.current = { t: time, play: true }
-      v.load()
+      if (useHlsJs) setHlsNonce((n) => n + 1)
+      else v.load()
     }
   }
   const updateBuffered = () => {
@@ -447,7 +492,7 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
     <div ref={boxRef} className="fixed inset-0 z-50 overflow-hidden bg-black select-none" onPointerMove={(e) => e.pointerType === 'mouse' && poke()}>
       <video
         ref={videoRef}
-        src={source.url}
+        src={useHlsJs ? undefined : source.url}
         poster={bd?.src}
         playsInline
         preload="metadata"
@@ -519,7 +564,7 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
               onClick={() => chooseQuality(lighter)}
               className="pressable rounded-full bg-white/15 px-4 py-2 text-xs font-semibold backdrop-blur"
             >
-              Probar calidad {qualityName(version.sources[lighter])} ({version.sources[lighter].width}×{version.sources[lighter].height})
+              Probar calidad {qualityText(version.sources[lighter])}
             </button>
           )}
         </div>
@@ -714,7 +759,7 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
               </SheetSection>
               <SheetSection title="Calidad">
                 {version.sources.map((s, i) => (
-                  <Option key={s.url} active={i === Math.min(qIdx, version.sources.length - 1)} onClick={() => chooseQuality(i)} sub={`${s.width}×${s.height}${i === 0 && version.sources.length > 1 ? ' · máxima' : ''}${i === version.sources.length - 1 && i > 0 ? ' · ahorra datos' : ''}`}>
+                  <Option key={s.url} active={i === Math.min(qIdx, version.sources.length - 1)} onClick={() => chooseQuality(i)} sub={`${s.hls ? `adaptativa, hasta ${s.width}×${s.height}` : `${s.width}×${s.height}`}${i === 0 && version.sources.length > 1 ? ' · máxima' : ''}${i === version.sources.length - 1 && i > 0 ? ' · ahorra datos' : ''}`}>
                     {qualityName(s)}
                   </Option>
                 ))}

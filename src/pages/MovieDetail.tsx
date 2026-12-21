@@ -14,6 +14,7 @@ import {
   logoSrc,
   pickTrailers,
   profileSrc,
+  providerName,
   providersES,
   runtimeText,
   year,
@@ -80,8 +81,11 @@ export default function MovieDetail() {
   const directors = m.credits?.crew.filter((c) => c.job === 'Director').map((c) => c.name) ?? []
   const mcu = MCU.find((x) => x.id === m.id)
   const providers = providersES(m)
-  const freeList = uniqueProviders([...(providers?.free ?? []), ...(providers?.ads ?? [])])
+  // Disponibilidad en España (JustWatch vía TMDB), separada por tipo de acceso
+  const freeList = uniqueProviders(providers?.free)
+  const adsList = uniqueProviders(providers?.ads).filter((p) => !freeList.some((f) => f.provider_id === p.provider_id))
   const subList = uniqueProviders(providers?.flatrate)
+  const bestFree = freeList[0] ?? adsList[0]
   // Reproducción dentro de CINEMAX (solo fuentes autorizadas)
   const stream = getStream(m.id)
   const resume = isResumable(progress) ? progress : undefined
@@ -190,7 +194,7 @@ export default function MovieDetail() {
             )}
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-300">
               <Badge strong>{qualityName(bestSource)}</Badge>
-              <span>{bestSource.width}×{bestSource.height}</span>
+              <span>{bestSource.hls ? `adaptativa, hasta ${bestSource.width}×${bestSource.height}` : `${bestSource.width}×${bestSource.height}`}</span>
               <span>· Audio: {stream.versions[0].audio}</span>
               {(stream.versions.some((v) => v.burnedSubs) || stream.subtitles.some((s) => s.lang === 'es')) && (
                 <span>· Subtítulos en español</span>
@@ -198,11 +202,28 @@ export default function MovieDetail() {
               <span className="text-muted">· {stream.license}</span>
             </div>
           </>
+        ) : bestFree ? (
+          <>
+            <a
+              href={watchUrl(bestFree, m.title, providers?.link)}
+              target="_blank"
+              rel="noreferrer"
+              className="pressable mt-4 flex items-center justify-center gap-2 rounded-md border-2 border-white/90 py-2.5 text-[16px] font-bold"
+            >
+              <img src={logoSrc(bestFree.logo_path)} alt="" className="h-6 w-6 rounded" />
+              Ver gratis en {providerName(bestFree)}
+            </a>
+            <p className="mt-1.5 text-center text-[11px] text-muted">
+              {freeList.includes(bestFree) ? 'Gratis' : 'Gratis con anuncios'} · película completa en una plataforma legal
+              externa (se abre fuera de CINEMAX). Audio y calidad según la plataforma.
+            </p>
+          </>
         ) : (
           <div className="mt-4 rounded-md bg-surface-2 px-3 py-2.5 text-center text-sm text-neutral-300">
-            Todavía no disponible para ver en CINEMAX
+            Esta película todavía no está disponible gratuitamente
             <span className="block text-[11px] text-muted">
-              Solo reproducimos películas de dominio público, con licencia abierta o autorizadas.
+              Ni en CINEMAX ni en ninguna plataforma gratuita legal en España. Solo reproducimos películas de dominio
+              público, con licencia abierta o autorizadas.
             </span>
           </div>
         )}
@@ -278,12 +299,24 @@ export default function MovieDetail() {
 
       {/* Dónde verla legalmente en España */}
       <section id="donde-verla" className="mt-7 scroll-mt-16 px-4">
-        <h2 className="text-[17px] font-bold">También en otras plataformas</h2>
-        <p className="mb-2.5 text-xs text-muted">Servicios externos en España, por si te interesa. No hace falta para ver nada en CINEMAX.</p>
+        <h2 className="text-[17px] font-bold">Dónde verla en España</h2>
+        <p className="mb-2.5 text-xs text-muted">Primero lo gratuito. Solo plataformas legales.</p>
+        {stream && (
+          <div className="mb-3 flex items-center gap-3 rounded-xl bg-surface p-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand text-[11px] font-black">CX</span>
+            <div className="text-sm">
+              <p className="font-semibold">En CINEMAX · gratis y sin anuncios</p>
+              <p className="text-xs text-muted">
+                Película completa dentro de la app · {stream.license}
+              </p>
+            </div>
+          </div>
+        )}
         {providers && (providers.flatrate || providers.rent || providers.buy || providers.free || providers.ads) ? (
           <div className="space-y-4 rounded-xl bg-surface p-3.5">
-            <ProviderGroup label="Gratis (puede llevar anuncios)" list={freeList} title={m.title} link={providers.link} />
-            <ProviderGroup label="Incluida en suscripción" list={subList} title={m.title} link={providers.link} />
+            <ProviderGroup label="Gratis sin anuncios" list={freeList} title={m.title} link={providers.link} />
+            <ProviderGroup label="Gratis con anuncios" list={adsList} title={m.title} link={providers.link} />
+            <ProviderGroup label="Con suscripción" list={subList} title={m.title} link={providers.link} />
             <ProviderGroup label="Alquiler" list={uniqueProviders(providers.rent)} title={m.title} link={providers.link} />
             <ProviderGroup label="Compra" list={uniqueProviders(providers.buy)} title={m.title} link={providers.link} />
             {providers.link && (
@@ -292,13 +325,13 @@ export default function MovieDetail() {
               </a>
             )}
             <p className="text-[11px] text-muted">
-              Toca una plataforma para abrirla: si tienes su app en el iPhone, se abre la app. Disponibilidad según
-              JustWatch a través de TMDB; puede variar.
+              Toca una plataforma para abrirla: si tienes su app en el iPhone, se abre la app. Audio en castellano y
+              subtítulos: los indica cada plataforma. Disponibilidad según JustWatch a través de TMDB; puede variar.
             </p>
           </div>
         ) : (
           <p className="rounded-xl bg-surface p-3.5 text-sm text-muted">
-            Ahora mismo no consta en ninguna plataforma legal en España.
+            {stream ? 'No consta en otras plataformas en España.' : 'Ahora mismo no consta en ninguna plataforma legal en España.'}
           </p>
         )}
       </section>
@@ -374,7 +407,7 @@ function ProviderGroup({ label, list, title, link }: { label: string; list: Prov
           >
             <img src={logoSrc(p.logo_path)} alt="" className="mx-auto h-12 w-12 rounded-xl" loading="lazy" />
             <span className="mt-1 line-clamp-2 block text-[10px] leading-tight text-neutral-300">
-              {p.provider_name.trim()}
+              {providerName(p)}
             </span>
           </a>
         ))}

@@ -77,3 +77,29 @@ export const MCU: McuEntry[] = [
 // Productoras en TMDB
 export const MARVEL_STUDIOS = 420
 export const MARVEL_ENTERTAINMENT = 7505
+
+/**
+ * Marvel por personaje: sagas de TMDB (incluye las de Sony y Fox: Spider-Man, X-Men, Deadpool, 4 Fantásticos).
+ * collections: ids de colección en TMDB; extra: películas sueltas que TMDB no mete en la colección.
+ */
+export interface Franchise {
+  slug: string
+  name: string
+  collections: number[]
+  extra?: number[]
+}
+
+export const FRANCHISES: Franchise[] = [
+  { slug: 'iron-man', name: 'Iron Man', collections: [131292] },
+  { slug: 'capitan-america', name: 'Capitán América', collections: [131295] },
+  { slug: 'thor', name: 'Thor', collections: [131296] },
+  { slug: 'vengadores', name: 'Los Vengadores', collections: [86311] },
+  { slug: 'guardianes', name: 'Guardianes de la Galaxia', collections: [284433] },
+  { slug: 'spider-man', name: 'Spider-Man', collections: [556, 125574, 531241, 573436] },
+  { slug: 'doctor-strange', name: 'Doctor Strange', collections: [618529] },
+  { slug: 'black-panther', name: 'Black Panther', collections: [529892] },
+  { slug: 'ant-man', name: 'Ant-Man', collections: [422834] },
+  { slug: 'x-men', name: 'X-Men y Lobezno', collections: [748, 453993] },
+  { slug: 'deadpool', name: 'Deadpool', collections: [448150] },
+  { slug: '4-fantasticos', name: 'Los 4 Fantásticos', collections: [9744], extra: [166424, 617126] },
+]

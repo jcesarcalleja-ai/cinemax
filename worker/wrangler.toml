@@ -1,0 +1,6 @@
+# Intermediario gratuito (Cloudflare Workers) entre CINEMAX y TMDB: la clave de TMDB vive aquí como secreto
+# y nunca llega al navegador. Publicar: cd worker && npx wrangler deploy
+name = "cinemax-api"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true

@@ -1,11 +1,9 @@
 import type { Movie, MovieDetails, Paged, Video } from './types'
 
-// Peticiones directas a TMDB (admite llamadas desde el navegador).
-// La clave se inserta al compilar desde TMDB_API_KEY (.env.local en el PC, secreto en GitHub).
-declare const __TMDB_KEY__: string
-const API = 'https://api.themoviedb.org/3'
-const KEY = __TMDB_KEY__.trim()
-const BEARER = KEY.startsWith('eyJ') // token de lectura v4 frente a clave v3
+// Las peticiones a TMDB pasan por nuestro intermediario gratuito (Cloudflare Workers, carpeta worker/):
+// él añade la clave, así que la clave de TMDB NO está en la web que se descarga el iPhone.
+declare const __TMDB_API__: string
+const API = __TMDB_API__.replace(/\/$/, '') + '/3'
 // Español de España: títulos oficiales en España, sinopsis en castellano y carteles en español cuando existen.
 const LANG = 'es-ES'
 const REGION = 'ES'
@@ -23,14 +21,13 @@ export class TmdbError extends Error {
 export function tmdb<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
   const qs = new URLSearchParams({ language: LANG })
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
-  if (!BEARER) qs.set('api_key', KEY)
   const url = `${API}/${path}?${qs}`
   const hit = memory.get(url)
   if (hit) return hit as Promise<T>
-  const p = fetch(url, BEARER ? { headers: { Authorization: `Bearer ${KEY}` } } : undefined)
+  const p = fetch(url)
     .then(async (r) => {
       if (!r.ok) {
-        const msg = r.status === 401 ? 'La clave de TMDB no es válida o falta.' : `Error ${r.status} al cargar datos.`
+        const msg = r.status === 401 ? 'El servidor de datos no tiene una clave de TMDB válida.' : `Error ${r.status} al cargar datos.`
         throw new TmdbError(msg, r.status)
       }
       return (await r.json()) as T
@@ -44,6 +41,9 @@ export function tmdb<T>(path: string, params: Record<string, string | number | u
 }
 
 /* ----------------------------- Listas ----------------------------- */
+
+// Disponibilidad gratuita en España según JustWatch (a través de TMDB)
+const FREE_ES = { watch_region: 'ES', with_watch_monetization_types: 'free|ads' }
 
 const list = (path: string, extra: Record<string, string | number> = {}) =>
   tmdb<Paged<Movie>>(path, { region: REGION, ...extra }).then((r) => r.results.filter((m) => m.poster_path))
@@ -66,15 +66,23 @@ export const api = {
   recommendations: (id: number) => list(`movie/${id}/recommendations`),
   search: (query: string, page = 1, year?: number) =>
     tmdb<Paged<Movie>>('search/movie', { query, page, include_adult: 'false', primary_release_year: year }),
-  discover: (params: { genre?: number; year?: number; page?: number; sort?: string }) =>
+  discover: (params: { genre?: number; year?: number; page?: number; sort?: string; spanish?: boolean; free?: boolean }) =>
     tmdb<Paged<Movie>>('discover/movie', {
       with_genres: params.genre,
       primary_release_year: params.year,
       page: params.page ?? 1,
       sort_by: params.sort ?? 'popularity.desc',
-      'vote_count.gte': 20,
+      'vote_count.gte': params.free ? 5 : 20,
       include_adult: 'false',
+      with_origin_country: params.spanish ? 'ES' : undefined,
+      ...(params.free ? FREE_ES : {}),
     }),
+  /** Cine español (producción española), por popularidad */
+  spanish: () => list('discover/movie', { with_origin_country: 'ES', sort_by: 'popularity.desc', 'vote_count.gte': 50 }),
+  /** Películas que en España se pueden ver gratis legalmente (con o sin anuncios) en alguna plataforma */
+  freeES: () => list('discover/movie', { ...FREE_ES, sort_by: 'popularity.desc', 'vote_count.gte': 50 }),
+  /** Sagas de TMDB (Iron Man, X-Men…): todas sus películas */
+  collection: (id: number) => tmdb<{ id: number; name: string; parts: Movie[] }>(`collection/${id}`),
   details: (id: number) =>
     tmdb<MovieDetails>(`movie/${id}`, {
       append_to_response: 'credits,videos,recommendations,watch/providers,translations',
@@ -82,6 +90,21 @@ export const api = {
       include_video_language: 'es,en,null',
     }),
   movie: (id: number) => tmdb<MovieDetails>(`movie/${id}`),
+}
+
+/** Todas las películas de una saga de Marvel (varias colecciones + sueltas), por fecha de estreno */
+export async function franchiseMovies(collections: number[], extra: number[] = []): Promise<Movie[]> {
+  const [cols, singles] = await Promise.all([
+    Promise.allSettled(collections.map((c) => api.collection(c))),
+    Promise.allSettled(extra.map((id) => api.movie(id))),
+  ])
+  const all: Movie[] = [
+    ...cols.flatMap((r) => (r.status === 'fulfilled' ? r.value.parts : [])),
+    ...singles.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])),
+  ]
+  return all
+    .filter((m, i, a) => m.poster_path && a.findIndex((x) => x.id === m.id) === i)
+    .sort((a, b) => (a.release_date || '9999').localeCompare(b.release_date || '9999'))
 }
 
 /* ----------------------------- Imágenes ----------------------------- */
@@ -237,6 +260,18 @@ export function watchUrl(p: Provider, title: string, fallback?: string) {
   const q = encodeURIComponent(title)
   const hit = SEARCH_URLS.find(([re]) => re.test(p.provider_name.trim()))
   return hit ? hit[1](q) : fallback
+}
+
+/** Nombre legible de la plataforma (TMDB a veces lo da en minúsculas, p. ej. «rtve») */
+const NICE_NAMES: [RegExp, string][] = [
+  [/^rtve/i, 'RTVE Play'],
+  [/^pluto/i, 'Pluto TV'],
+  [/^atres/i, 'Atresplayer'],
+  [/^plex/i, 'Plex'],
+]
+export function providerName(p: Provider) {
+  const n = p.provider_name.trim()
+  return NICE_NAMES.find(([re]) => re.test(n))?.[1] ?? n
 }
 
 /** Plataformas que aparecen con distinto nombre (canal de Amazon, versión con anuncios…) se agrupan en una. */

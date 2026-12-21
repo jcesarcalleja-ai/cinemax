@@ -25,9 +25,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # La clave de TMDB ya no se usa al compilar: vive en el intermediario de Cloudflare (carpeta worker/)
       - run: npm run build
-        env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

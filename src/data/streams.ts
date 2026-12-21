@@ -12,8 +12,11 @@
 
 export interface StreamSource {
   url: string
+  /** Resolución máxima real (en HLS, la de la mejor calidad de la lista) */
   width: number
   height: number
+  /** Emisión HLS (.m3u8) con calidad adaptativa: el reproductor elige la calidad según la conexión */
+  hls?: boolean
 }
 
 export interface StreamVersion {
@@ -159,7 +162,11 @@ export const STREAMS: Stream[] = [
         id: 'vo',
         label: 'Versión original',
         audio: SIN_DIALOGOS,
-        sources: [ia('BigBuckBunny_124', 'Content/big_buck_bunny_720p_surround.mp4', 640, 360)],
+        sources: [
+          // HLS adaptativo de 320×184 a 1920×1080 (comprobado con ffprobe), servido por el CDN público de pruebas de Mux
+          { url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', width: 1920, height: 1080, hls: true },
+          ia('BigBuckBunny_124', 'Content/big_buck_bunny_720p_surround.mp4', 640, 360),
+        ],
       },
     ],
     subtitles: [],
@@ -317,6 +324,38 @@ export const STREAMS: Stream[] = [
     credit: 'Edwin S. Porter · Edison Manufacturing Company (1903)',
     origin: 'https://archive.org/details/TheGreatTrainRobbery1903_201307',
   },
+  {
+    id: 891761, // Sprite Fright (Susto de duendes)
+    versions: [
+      {
+        id: 'vo',
+        label: 'Versión original',
+        audio: 'Inglés',
+        sources: [ia('sprite-fright-blender-open-movie_202406', 'Sprite Fright - Blender Open Movie.ia.mp4', 1146, 480)],
+      },
+    ],
+    subtitles: [],
+    ...CC_BY_4,
+    legal: OPEN_MOVIE,
+    credit: '© Blender Foundation · studio.blender.org',
+    origin: 'https://archive.org/details/sprite-fright-blender-open-movie_202406',
+  },
+  {
+    id: 253777, // Caminandes: Llama Drama
+    versions: [
+      {
+        id: 'vo',
+        label: 'Versión original',
+        audio: SIN_DIALOGOS,
+        sources: [ia('Caminandes1LlamaDrama', '01_llama_drama_1080p.mp4', 1920, 1080)],
+      },
+    ],
+    subtitles: [],
+    ...CC_BY_3,
+    legal: OPEN_MOVIE,
+    credit: '© Blender Foundation · caminandes.com',
+    origin: 'https://archive.org/details/Caminandes1LlamaDrama',
+  },
 ]
 
 const byId = new Map(STREAMS.map((s) => [s.id, s]))
@@ -329,6 +368,11 @@ export function qualityName(s: StreamSource) {
   if (s.width >= 1900) return 'Full HD'
   if (s.width >= 1200 || s.height >= 720) return 'HD'
   return 'SD'
+}
+
+/** Texto de calidad para mostrar: «Full HD · 1920×1080», y «adaptativa» en HLS */
+export function qualityText(s: StreamSource) {
+  return `${qualityName(s)} · ${s.hls ? `adaptativa, hasta ${s.width}×${s.height}` : `${s.width}×${s.height}`}`
 }
 
 export function subtitleUrl(file: string) {

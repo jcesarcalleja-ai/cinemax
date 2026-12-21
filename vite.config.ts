@@ -7,15 +7,14 @@ import { VitePWA } from 'vite-plugin-pwa'
 // En local (npm run dev) se sirve en la raíz.
 export default defineConfig(({ command, mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
-  const key = (env.TMDB_API_KEY ?? '').trim()
+  // Intermediario de TMDB (Cloudflare Workers, carpeta worker/). La clave de TMDB vive allí, no en la web.
+  const tmdbApi = (env.TMDB_PROXY_URL ?? 'https://cinemax-api.cinemax-pwa.workers.dev').trim()
+  const tmdbHost = new URL(tmdbApi).hostname
   const base = command === 'build' ? '/cinemax/' : '/'
-
-  if (command === 'build' && !key) throw new Error('Falta TMDB_API_KEY (en .env.local o en los secretos de GitHub)')
 
   return {
     base,
-    // La clave se inserta al compilar: no está en el código del repositorio.
-    define: { __TMDB_KEY__: JSON.stringify(key) },
+    define: { __TMDB_API__: JSON.stringify(tmdbApi) },
     plugins: [
       react(),
       tailwindcss(),
@@ -43,11 +42,14 @@ export default defineConfig(({ command, mode }) => {
         workbox: {
           navigateFallback: `${base}index.html`,
           globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,vtt}'],
+          // hls.js solo hace falta fuera de Safari: no se descarga por adelantado en el iPhone
+          globIgnores: ['**/hls-*.js'],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
               // Datos de TMDB: se usa la red, y si falla o tarda, la última copia guardada.
-              urlPattern: ({ url }) => url.hostname === 'api.themoviedb.org',
+              // (expresión regular y no función: el service worker no ve las variables de este archivo)
+              urlPattern: new RegExp(`^https://${tmdbHost.replace(/\./g, '\\.')}/`),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'tmdb-datos',

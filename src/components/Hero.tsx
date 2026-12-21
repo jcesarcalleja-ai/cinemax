@@ -1,3 +1,4 @@
+import { isPlayable } from '../data/streams'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { Movie } from '../lib/types'
@@ -61,14 +62,15 @@ export function Hero({ movie, badge }: { movie?: Movie; badge?: string }) {
               {[year(movie.release_date), ...genres].filter(Boolean).join('  •  ')}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2.5">
+              {/* Si se puede ver en CINEMAX, «Reproducir»; si no, solo el tráiler (nunca se presenta como película) */}
               <button
                 onClick={(e) => {
                   e.preventDefault()
-                  nav(`/pelicula/${movie.id}?trailer=1`)
+                  nav(isPlayable(movie.id) ? `/ver/${movie.id}` : `/pelicula/${movie.id}?trailer=1`)
                 }}
-                className="pressable flex items-center justify-center gap-1.5 rounded-md bg-white py-2.5 font-semibold text-black"
+                className={`pressable flex items-center justify-center gap-1.5 rounded-md py-2.5 font-semibold ${isPlayable(movie.id) ? 'bg-brand text-white' : 'bg-white text-black'}`}
               >
-                <PlayIcon width={20} height={20} /> Tráiler
+                <PlayIcon width={20} height={20} /> {isPlayable(movie.id) ? 'Reproducir' : 'Tráiler'}
               </button>
               <button
                 onClick={(e) => {

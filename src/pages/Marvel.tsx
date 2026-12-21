@@ -1,15 +1,16 @@
-import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { MovieRow } from '../components/MovieRow'
 import { Poster } from '../components/Poster'
-import { MARVEL_ENTERTAINMENT, MCU, PHASE_INFO, SAGAS, type McuEntry } from '../data/mcu'
+import { FRANCHISES, MARVEL_ENTERTAINMENT, MCU, PHASE_INFO, SAGAS, type McuEntry } from '../data/mcu'
 import { useAsync } from '../hooks/useAsync'
-import { api, backdropSrc, dateES, year } from '../lib/tmdb'
+import { api, backdropSrc, dateES, franchiseMovies, year } from '../lib/tmdb'
 import type { MovieDetails } from '../lib/types'
 
-type Mode = 'fases' | 'estreno' | 'cronologico'
+type Mode = 'personajes' | 'fases' | 'estreno' | 'cronologico'
 const MODES: { id: Mode; label: string }[] = [
-  { id: 'fases', label: 'Por fases' },
+  { id: 'personajes', label: 'Personajes' },
+  { id: 'fases', label: 'Fases' },
   { id: 'estreno', label: 'Estreno' },
   { id: 'cronologico', label: 'Cronológico' },
 ]
@@ -18,7 +19,7 @@ type Item = McuEntry & { tmdb?: MovieDetails }
 
 export default function Marvel() {
   const [params, setParams] = useSearchParams()
-  const mode = (params.get('orden') as Mode) || 'fases'
+  const mode = (params.get('orden') as Mode) || 'personajes'
 
   // Datos oficiales de TMDB (título en España, cartel, sinopsis) para cada película del UCM
   const details = useAsync(
@@ -85,12 +86,12 @@ export default function Marvel() {
 
       {/* Selector de orden */}
       <div className="pt-safe sticky top-0 z-30 bg-bg/90 px-4 py-3 backdrop-blur-xl">
-        <div className="grid grid-cols-3 rounded-lg bg-surface-2 p-1">
+        <div className="grid grid-cols-4 rounded-lg bg-surface-2 p-1">
           {MODES.map((m) => (
             <button
               key={m.id}
               onClick={() => setParams({ orden: m.id }, { replace: true })}
-              className={`rounded-md py-1.5 text-sm font-semibold transition-all duration-200 ${mode === m.id ? 'bg-brand text-white shadow' : 'text-neutral-400'}`}
+              className={`rounded-md py-1.5 text-[13px] font-semibold transition-all duration-200 ${mode === m.id ? 'bg-brand text-white shadow' : 'text-neutral-400'}`}
             >
               {m.label}
             </button>
@@ -99,6 +100,7 @@ export default function Marvel() {
       </div>
 
       <div key={mode} className="animate-fade-in pt-2">
+        {mode === 'personajes' && <ByHero />}
         {mode === 'fases' && <ByPhase items={items} loading={details.loading} />}
         {mode === 'estreno' && (
           <List items={[...items].sort((a, b) => a.date.localeCompare(b.date))} loading={details.loading} showEra={false} />
@@ -117,6 +119,52 @@ export default function Marvel() {
         <MovieRow title="Más héroes y villanos de Marvel" movies={others.data} loading={others.loading} />
       </div>
     </div>
+  )
+}
+
+/** Marvel por personaje: Iron Man, Spider-Man, X-Men… (incluye películas de Sony y Fox) */
+function ByHero() {
+  const { hash } = useLocation()
+  const data = useAsync(
+    () => Promise.all(FRANCHISES.map((f) => franchiseMovies(f.collections, f.extra))),
+    [],
+  )
+  // Si venimos de un atajo de Inicio (/marvel#spider-man), bajar hasta ese personaje
+  useEffect(() => {
+    if (!hash || !data.data) return
+    document.getElementById(`saga-${hash.slice(1)}`)?.scrollIntoView({ block: 'start' })
+  }, [hash, data.data])
+  return (
+    <>
+      <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto px-4">
+        {FRANCHISES.map((f) => (
+          <a
+            key={f.slug}
+            href={`#saga-${f.slug}`}
+            onClick={(e) => {
+              e.preventDefault()
+              document.getElementById(`saga-${f.slug}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }}
+            className="pressable shrink-0 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-neutral-200"
+          >
+            {f.name}
+          </a>
+        ))}
+      </div>
+      {FRANCHISES.map((f, i) => (
+        <div key={f.slug} id={`saga-${f.slug}`} className="scroll-mt-[calc(var(--safe-top)+64px)]">
+          <MovieRow
+            title={data.data ? `${f.name} · ${data.data[i].length}` : f.name}
+            movies={data.data?.[i]}
+            loading={data.loading}
+            withYear
+          />
+        </div>
+      ))}
+      <p className="px-4 pb-2 text-[11px] text-muted">
+        Incluye las películas de Marvel Studios, Sony (Spider-Man) y 20th Century Fox (X-Men, Deadpool, 4 Fantásticos).
+      </p>
+    </>
   )
 }
 

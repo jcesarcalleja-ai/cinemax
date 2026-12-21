@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
+import { Link } from 'react-router'
 import { Hero } from '../components/Hero'
 import { ErrorBox, TopBar } from '../components/Layout'
 import { MovieRow } from '../components/MovieRow'
-import { MARVEL_STUDIOS } from '../data/mcu'
+import { FRANCHISES, MARVEL_STUDIOS } from '../data/mcu'
 import { STREAMS } from '../data/streams'
 import { useAsync } from '../hooks/useAsync'
 import { api } from '../lib/tmdb'
@@ -11,12 +12,15 @@ import { useFavorites } from '../store/favorites'
 import { useContinueWatching } from '../store/progress'
 
 const GENRE_ROWS = [
-  { id: 28, title: 'Acción a tope' },
-  { id: 878, title: 'Ciencia ficción' },
-  { id: 16, title: 'Animación para todos' },
-  { id: 35, title: 'Comedias' },
+  { id: 28, title: 'Acción' },
   { id: 27, title: 'Terror' },
-  { id: 18, title: 'Dramas aclamados' },
+  { id: 878, title: 'Ciencia ficción' },
+  { id: 35, title: 'Comedia' },
+  { id: 18, title: 'Drama' },
+  { id: 53, title: 'Suspense' },
+  { id: 16, title: 'Animación' },
+  { id: 12, title: 'Aventuras' },
+  { id: 14, title: 'Fantasía' },
 ]
 
 export default function Home() {
@@ -38,6 +42,9 @@ export default function Home() {
   )
   const recs = useAsync(() => (seed ? api.recommendations(seed.id) : api.topRated()), [seed?.id])
   const genres = useAsync(() => Promise.all(GENRE_ROWS.map((g) => api.byGenre(g.id))), [])
+  const spanish = useAsync(api.spanish, [])
+  // Gratis y legal en España en otras plataformas (RTVE Play, Pluto TV, Rakuten TV gratis, Plex…)
+  const freeES = useAsync(api.freeES, [])
 
   // Destacada: una de las 5 más vistas de la semana, que cambia cada día
   const featured = useMemo(() => {
@@ -67,11 +74,42 @@ export default function Home() {
           progress={progress}
           linkTo={(m) => `/ver/${m.id}`}
         />
-        <MovieRow title="Tendencias esta semana" movies={trending.data?.slice(0, 10)} loading={trending.loading} ranked />
         <MovieRow title="Para ver ahora en CINEMAX" movies={watchable.data} loading={watchable.loading} size="lg" />
+
+        {/* Marvel: categoría principal */}
+        <section className="mb-3">
+          <div className="mb-2.5 flex items-baseline justify-between px-4">
+            <h2 className="flex items-center gap-2 text-[17px] font-bold tracking-tight">
+              <span className="bg-brand px-1.5 text-[15px] font-black">MARVEL</span> Por personaje
+            </h2>
+            <Link to="/marvel" className="text-xs font-semibold text-neutral-400">
+              Ver todo ›
+            </Link>
+          </div>
+          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
+            {FRANCHISES.map((f) => (
+              <Link
+                key={f.slug}
+                to={`/marvel?orden=personajes#${f.slug}`}
+                className="pressable shrink-0 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-neutral-200"
+              >
+                {f.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+        <MovieRow title="Universo Marvel" movies={marvel.data} loading={marvel.loading} size="lg" moreTo="/marvel?orden=fases" />
+
+        <MovieRow title="Tendencias esta semana" movies={trending.data?.slice(0, 10)} loading={trending.loading} ranked />
+        <MovieRow
+          title="Gratis en España en otras plataformas"
+          subtitle="Legales y sin suscripción (con o sin anuncios). Se abren en su plataforma."
+          movies={freeES.data}
+          loading={freeES.loading}
+          moreTo="/buscar?gratis=1"
+        />
         <MovieRow title="Ahora en cines" movies={nowPlaying.data} loading={nowPlaying.loading} size="lg" />
         <MovieRow title="Populares en CINEMAX" movies={popular.data} loading={popular.loading} />
-        <MovieRow title="Universo Marvel" movies={marvel.data} loading={marvel.loading} />
         <MovieRow
           title={seed ? `Porque te gusta «${seed.title}»` : 'Recomendadas para ti'}
           movies={recs.data}
@@ -80,8 +118,15 @@ export default function Home() {
         <MovieRow title="Próximos estrenos" movies={upcoming.data} loading={upcoming.loading} />
         <MovieRow title="Las mejor valoradas" movies={topRated.data} loading={topRated.loading} />
         {GENRE_ROWS.map((g, i) => (
-          <MovieRow key={g.id} title={g.title} movies={genres.data?.[i]} loading={genres.loading} />
+          <MovieRow
+            key={g.id}
+            title={g.title}
+            movies={genres.data?.[i]}
+            loading={genres.loading}
+            moreTo={`/buscar?genero=${g.id}`}
+          />
         ))}
+        <MovieRow title="Cine español" movies={spanish.data} loading={spanish.loading} moreTo="/buscar?espanol=1" />
       </div>
     </>
   )

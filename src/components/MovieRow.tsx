@@ -14,10 +14,16 @@ interface Props {
   progress?: Record<number, number>
   /** Adónde lleva cada cartel (por defecto, a la ficha) */
   linkTo?: (m: Movie) => string
+  /** Texto pequeño bajo el título de la fila */
+  subtitle?: string
+  /** Enlace «Ver todo» */
+  moreTo?: string
+  /** Muestra el título y el año debajo de cada cartel */
+  withYear?: boolean
 }
 
 /** Fila horizontal de carteles con desplazamiento suave e imán (scroll-snap). */
-export function MovieRow({ title, movies, loading, size = 'md', ranked, progress, linkTo }: Props) {
+export function MovieRow({ title, movies, loading, size = 'md', ranked, progress, linkTo, withYear, subtitle, moreTo }: Props) {
   const w = size === 'lg' ? 'w-[42vw] max-w-[200px]' : 'w-[30vw] max-w-[150px]'
   const sizes = size === 'lg' ? '(max-width: 480px) 42vw, 200px' : '(max-width: 480px) 30vw, 150px'
 
@@ -25,7 +31,17 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
 
   return (
     <section className="animate-fade-in mb-7">
-      <h2 className="mb-2.5 px-4 text-[17px] font-bold tracking-tight">{title}</h2>
+      <div className="mb-2.5 px-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-[17px] font-bold tracking-tight">{title}</h2>
+          {moreTo && (
+            <Link to={moreTo} className="shrink-0 text-xs font-semibold text-neutral-400">
+              Ver todo ›
+            </Link>
+          )}
+        </div>
+        {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
+      </div>
       <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto px-4">
         {loading || !movies
           ? Array.from({ length: 6 }).map((_, i) => (
@@ -64,6 +80,12 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                       <span className="absolute inset-x-1.5 bottom-1.5 h-[3px] overflow-hidden rounded-full bg-white/30">
                         <span className="block h-full bg-brand" style={{ width: `${Math.round(progress[m.id] * 100)}%` }} />
                       </span>
+                    </>
+                  )}
+                  {withYear && (
+                    <>
+                      <p className="mt-1.5 line-clamp-1 text-xs font-semibold">{m.title}</p>
+                      <p className="text-[11px] text-muted">{m.release_date ? m.release_date.slice(0, 4) : 'Próximamente'}</p>
                     </>
                   )}
                 </div>
