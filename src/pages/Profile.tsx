@@ -3,12 +3,14 @@ import { Logo } from '../components/Layout'
 import { ShareIcon } from '../components/Icons'
 import { genreName } from '../lib/genres'
 import { clearFavorites, useFavorites } from '../store/favorites'
+import { clearProgress, useContinueWatching } from '../store/progress'
 
 const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true
 
 export default function Profile() {
+  const watching = useContinueWatching()
   const favs = useFavorites()
   const [cacheMB, setCacheMB] = useState<number>()
   const [msg, setMsg] = useState<string>()
@@ -90,6 +92,14 @@ export default function Profile() {
               Vaciar mi lista
             </button>
           )}
+          {watching.length > 0 && (
+            <button
+              onClick={() => confirm('¿Borrar por dónde ibas en cada película?') && clearProgress()}
+              className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold text-red-400"
+            >
+              Borrar «Seguir viendo»
+            </button>
+          )}
         </div>
         {msg && <p className="mt-2 text-xs text-green-400">{msg}</p>}
       </Card>
@@ -100,8 +110,10 @@ export default function Profile() {
           <span className="text-xs text-muted">versión 1.0</span>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">
-          Catálogo de películas con fines personales. CINEMAX no aloja ni distribuye películas: los tráileres proceden
-          de los canales oficiales de los estudios en YouTube y la disponibilidad en plataformas, de JustWatch.
+          Catálogo de películas con fines personales. CINEMAX solo reproduce películas con licencia abierta (Creative
+          Commons de la Fundación Blender) o de dominio público en España, servidas desde Internet Archive y
+          download.blender.org; no aloja ni distribuye películas protegidas. Los tráileres proceden de los canales
+          oficiales de los estudios en YouTube y la disponibilidad en otras plataformas, de JustWatch.
         </p>
         <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="mt-4 flex items-center gap-3">
           <img

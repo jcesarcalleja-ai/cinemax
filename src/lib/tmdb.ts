@@ -213,6 +213,43 @@ export function providersES(m: MovieDetails): WatchProviders | undefined {
   return wp?.results?.ES
 }
 
+/**
+ * Buscadores de cada plataforma (comprobados que responden). En el iPhone, si la app de la plataforma
+ * está instalada, iOS la abre directamente. Si no conocemos la plataforma, se usa la página de TMDB/JustWatch,
+ * que enlaza a la ficha exacta de la película en cada servicio.
+ */
+const SEARCH_URLS: [RegExp, (q: string) => string][] = [
+  [/^netflix/i, (q) => `https://www.netflix.com/search?q=${q}`],
+  [/^amazon prime video|^amazon video/i, (q) => `https://www.primevideo.com/-/es/search/ref=atv_nb_sug?phrase=${q}`],
+  [/^hbo max|^max\b/i, (q) => `https://www.hbomax.com/search?q=${q}`],
+  [/^apple tv/i, (q) => `https://tv.apple.com/es/search?term=${q}`],
+  [/^rakuten/i, (q) => `https://www.rakuten.tv/es/search?q=${q}`],
+  [/^movistar/i, (q) => `https://ver.movistarplus.es/busqueda?q=${q}`],
+  [/^rtve/i, (q) => `https://www.rtve.es/play/buscador/?q=${q}`],
+  [/^atres/i, (q) => `https://www.atresplayer.com/buscador/?q=${q}`],
+  [/^pluto/i, (q) => `https://pluto.tv/es/search/details/?query=${q}`],
+  [/^flixol/i, (q) => `https://flixole.com/buscar?q=${q}`],
+  [/^mubi$/i, (q) => `https://mubi.com/es/search/films?query=${q}`],
+  [/^youtube/i, (q) => `https://www.youtube.com/results?search_query=${q}`],
+]
+
+export function watchUrl(p: Provider, title: string, fallback?: string) {
+  const q = encodeURIComponent(title)
+  const hit = SEARCH_URLS.find(([re]) => re.test(p.provider_name.trim()))
+  return hit ? hit[1](q) : fallback
+}
+
+/** Plataformas que aparecen con distinto nombre (canal de Amazon, versión con anuncios…) se agrupan en una. */
+export function uniqueProviders(list?: Provider[]) {
+  const seen = new Set<string>()
+  return (list ?? []).filter((p) => {
+    const k = p.provider_name.replace(/ (with ads|amazon channel|apple tv channel)$/i, '').trim().toLowerCase()
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
 /* ----------------------------- Utilidades ----------------------------- */
 
 export const year = (date?: string) => (date ? date.slice(0, 4) : '')

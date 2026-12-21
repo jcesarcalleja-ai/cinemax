@@ -1,5 +1,7 @@
 import { Link } from 'react-router'
+import { isPlayable } from '../data/streams'
 import type { Movie } from '../lib/types'
+import { PlayIcon } from './Icons'
 import { Poster } from './Poster'
 
 interface Props {
@@ -8,10 +10,14 @@ interface Props {
   loading?: boolean
   size?: 'md' | 'lg'
   ranked?: boolean
+  /** Progreso visto (0-1) por película: dibuja la barra roja de "Seguir viendo" */
+  progress?: Record<number, number>
+  /** Adónde lleva cada cartel (por defecto, a la ficha) */
+  linkTo?: (m: Movie) => string
 }
 
 /** Fila horizontal de carteles con desplazamiento suave e imán (scroll-snap). */
-export function MovieRow({ title, movies, loading, size = 'md', ranked }: Props) {
+export function MovieRow({ title, movies, loading, size = 'md', ranked, progress, linkTo }: Props) {
   const w = size === 'lg' ? 'w-[42vw] max-w-[200px]' : 'w-[30vw] max-w-[150px]'
   const sizes = size === 'lg' ? '(max-width: 480px) 42vw, 200px' : '(max-width: 480px) 30vw, 150px'
 
@@ -30,7 +36,7 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked }: Props)
           : movies.map((m, i) => (
               <Link
                 key={m.id}
-                to={`/pelicula/${m.id}`}
+                to={linkTo ? linkTo(m) : `/pelicula/${m.id}`}
                 className={`pressable relative shrink-0 snap-start ${ranked ? 'flex items-end' : ''}`}
               >
                 {ranked && (
@@ -41,8 +47,25 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked }: Props)
                     {i + 1}
                   </span>
                 )}
-                <div className={w}>
+                <div className={`${w} relative`}>
                   <Poster path={m.poster_path} title={m.title} sizes={sizes} eager={i < 3} />
+                  {isPlayable(m.id) && !progress && (
+                    <span className="absolute top-1.5 left-1.5 flex items-center gap-0.5 rounded bg-brand px-1 py-0.5 text-[9px] font-bold tracking-wide shadow">
+                      <PlayIcon width={9} height={9} /> VER
+                    </span>
+                  )}
+                  {progress?.[m.id] != null && (
+                    <>
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/55 ring-2 ring-white/80">
+                          <PlayIcon width={20} height={20} className="ml-0.5" />
+                        </span>
+                      </span>
+                      <span className="absolute inset-x-1.5 bottom-1.5 h-[3px] overflow-hidden rounded-full bg-white/30">
+                        <span className="block h-full bg-brand" style={{ width: `${Math.round(progress[m.id] * 100)}%` }} />
+                      </span>
+                    </>
+                  )}
                 </div>
               </Link>
             ))}

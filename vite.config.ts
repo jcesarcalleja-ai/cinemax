@@ -31,7 +31,7 @@ export default defineConfig(({ command, mode }) => {
           start_url: base,
           scope: base,
           display: 'standalone',
-          orientation: 'portrait',
+          orientation: 'any', // permite girar el iPhone para ver películas en horizontal
           background_color: '#0a0a0a',
           theme_color: '#0a0a0a',
           icons: [
@@ -42,7 +42,7 @@ export default defineConfig(({ command, mode }) => {
         },
         workbox: {
           navigateFallback: `${base}index.html`,
-          globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
+          globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,vtt}'],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {

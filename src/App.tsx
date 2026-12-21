@@ -9,6 +9,7 @@ const Marvel = lazy(() => import('./pages/Marvel'))
 const Favorites = lazy(() => import('./pages/Favorites'))
 const Profile = lazy(() => import('./pages/Profile'))
 const MovieDetail = lazy(() => import('./pages/MovieDetail'))
+const Watch = lazy(() => import('./pages/Watch'))
 
 const page = (el: ReactNode) => <Suspense fallback={<div className="min-h-dvh" />}>{el}</Suspense>
 
@@ -25,6 +26,8 @@ const router = createBrowserRouter([
       { path: '*', element: <Home /> },
     ],
   },
+  // Reproductor: pantalla completa, sin barra de navegación inferior
+  { path: '/ver/:id', element: <Suspense fallback={<div className="fixed inset-0 bg-black" />}><Watch /></Suspense> },
 ], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' })
 
 export default function App() {

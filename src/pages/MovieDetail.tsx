@@ -17,10 +17,14 @@ import {
   providersES,
   runtimeText,
   year,
+  uniqueProviders,
+  watchUrl,
   type Provider,
   type TrailerInfo,
 } from '../lib/tmdb'
 import { toggleFavorite, useIsFavorite } from '../store/favorites'
+import { formatTime, isResumable, useProgress } from '../store/progress'
+import { getStream, qualityName } from '../data/streams'
 
 export default function MovieDetail() {
   const { id } = useParams()
@@ -29,6 +33,7 @@ export default function MovieDetail() {
   const [params, setParams] = useSearchParams()
   const { data: m, error, loading, retry } = useAsync(() => api.details(movieId), [movieId])
   const fav = useIsFavorite(movieId)
+  const progress = useProgress(movieId)
   const [playing, setPlaying] = useState<TrailerInfo>()
   const [bdLoaded, setBdLoaded] = useState(false)
 
@@ -75,6 +80,13 @@ export default function MovieDetail() {
   const directors = m.credits?.crew.filter((c) => c.job === 'Director').map((c) => c.name) ?? []
   const mcu = MCU.find((x) => x.id === m.id)
   const providers = providersES(m)
+  const freeList = uniqueProviders([...(providers?.free ?? []), ...(providers?.ads ?? [])])
+  const subList = uniqueProviders(providers?.flatrate)
+  // Reproducción dentro de CINEMAX (solo fuentes autorizadas)
+  const stream = getStream(m.id)
+  const resume = isResumable(progress) ? progress : undefined
+  const bestSource = stream?.versions[0].sources[0]
+  const synopsis = stream?.sinopsis && (overview.note || !overview.text) ? { text: stream.sinopsis, note: undefined } : overview
 
   const share = async () => {
     const data = { title: m.title, text: `${m.title} (${year(m.release_date)}) en CINEMAX`, url: location.href }
@@ -161,8 +173,42 @@ export default function MovieDetail() {
           ))}
         </div>
 
+        {/* Reproducir dentro de CINEMAX */}
+        {stream && bestSource ? (
+          <>
+            <Link
+              to={`/ver/${m.id}`}
+              className="pressable mt-4 flex items-center justify-center gap-2 rounded-md bg-brand py-3 text-[17px] font-bold"
+            >
+              <PlayIcon width={22} height={22} />
+              {resume ? `Continuar · ${formatTime(resume.t)}` : 'Reproducir'}
+            </Link>
+            {resume && (
+              <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-white/20">
+                <div className="h-full bg-brand" style={{ width: `${(resume.t / resume.d) * 100}%` }} />
+              </div>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-300">
+              <Badge strong>{qualityName(bestSource)}</Badge>
+              <span>{bestSource.width}×{bestSource.height}</span>
+              <span>· Audio: {stream.versions[0].audio}</span>
+              {(stream.versions.some((v) => v.burnedSubs) || stream.subtitles.some((s) => s.lang === 'es')) && (
+                <span>· Subtítulos en español</span>
+              )}
+              <span className="text-muted">· {stream.license}</span>
+            </div>
+          </>
+        ) : (
+          <div className="mt-4 rounded-md bg-surface-2 px-3 py-2.5 text-center text-sm text-neutral-300">
+            Todavía no disponible para ver en CINEMAX
+            <span className="block text-[11px] text-muted">
+              Solo reproducimos películas de dominio público, con licencia abierta o autorizadas.
+            </span>
+          </div>
+        )}
+
         {/* Acciones */}
-        <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
+        <div className="mt-2 grid grid-cols-[1fr_1fr_auto] gap-2">
           <button
             disabled={!trailers.length}
             onClick={() => trailers[0] && setPlaying(trailers[0])}
@@ -184,8 +230,8 @@ export default function MovieDetail() {
 
         {/* Sinopsis */}
         {m.tagline && <p className="mt-5 text-[15px] font-semibold text-neutral-200 italic">«{m.tagline}»</p>}
-        <p className="mt-2 text-[15px] leading-relaxed text-neutral-300">{overview.text}</p>
-        {overview.note && <p className="mt-1 text-xs text-muted">{overview.note}</p>}
+        <p className="mt-2 text-[15px] leading-relaxed text-neutral-300">{synopsis.text}</p>
+        {synopsis.note && <p className="mt-1 text-xs text-muted">{synopsis.note}</p>}
         {directors.length > 0 && (
           <p className="mt-3 text-sm text-muted">
             Dirección: <span className="text-neutral-200">{directors.join(', ')}</span>
@@ -231,20 +277,24 @@ export default function MovieDetail() {
       )}
 
       {/* Dónde verla legalmente en España */}
-      <section className="mt-7 px-4">
-        <h2 className="mb-2.5 text-[17px] font-bold">Dónde verla en España</h2>
+      <section id="donde-verla" className="mt-7 scroll-mt-16 px-4">
+        <h2 className="text-[17px] font-bold">También en otras plataformas</h2>
+        <p className="mb-2.5 text-xs text-muted">Servicios externos en España, por si te interesa. No hace falta para ver nada en CINEMAX.</p>
         {providers && (providers.flatrate || providers.rent || providers.buy || providers.free || providers.ads) ? (
-          <div className="space-y-3 rounded-xl bg-surface p-3.5">
-            <ProviderGroup label="Incluida en suscripción" list={providers.flatrate} />
-            <ProviderGroup label="Gratis" list={[...(providers.free ?? []), ...(providers.ads ?? [])]} />
-            <ProviderGroup label="Alquiler" list={providers.rent} />
-            <ProviderGroup label="Compra" list={providers.buy} />
+          <div className="space-y-4 rounded-xl bg-surface p-3.5">
+            <ProviderGroup label="Gratis (puede llevar anuncios)" list={freeList} title={m.title} link={providers.link} />
+            <ProviderGroup label="Incluida en suscripción" list={subList} title={m.title} link={providers.link} />
+            <ProviderGroup label="Alquiler" list={uniqueProviders(providers.rent)} title={m.title} link={providers.link} />
+            <ProviderGroup label="Compra" list={uniqueProviders(providers.buy)} title={m.title} link={providers.link} />
             {providers.link && (
               <a href={providers.link} target="_blank" rel="noreferrer" className="block text-xs text-red-300 underline">
-                Ver enlaces a cada plataforma
+                Ver enlaces directos a cada plataforma
               </a>
             )}
-            <p className="text-[11px] text-muted">Datos de disponibilidad de JustWatch a través de TMDB.</p>
+            <p className="text-[11px] text-muted">
+              Toca una plataforma para abrirla: si tienes su app en el iPhone, se abre la app. Disponibilidad según
+              JustWatch a través de TMDB; puede variar.
+            </p>
           </div>
         ) : (
           <p className="rounded-xl bg-surface p-3.5 text-sm text-muted">
@@ -308,21 +358,25 @@ function Badge({ children, strong }: { children: ReactNode; strong?: boolean }) 
   )
 }
 
-function ProviderGroup({ label, list }: { label: string; list?: Provider[] }) {
-  if (!list?.length) return null
+function ProviderGroup({ label, list, title, link }: { label: string; list: Provider[]; title: string; link?: string }) {
+  if (!list.length) return null
   return (
     <div>
-      <p className="mb-1.5 text-xs font-semibold text-neutral-400">{label}</p>
-      <div className="flex flex-wrap gap-2">
+      <p className="mb-2 text-xs font-semibold text-neutral-400">{label}</p>
+      <div className="no-scrollbar -mx-3.5 flex gap-3 overflow-x-auto px-3.5">
         {list.map((p) => (
-          <img
+          <a
             key={p.provider_id}
-            src={logoSrc(p.logo_path)}
-            alt={p.provider_name}
-            title={p.provider_name}
-            className="h-10 w-10 rounded-lg"
-            loading="lazy"
-          />
+            href={watchUrl(p, title, link)}
+            target="_blank"
+            rel="noreferrer"
+            className="pressable w-[64px] shrink-0 text-center"
+          >
+            <img src={logoSrc(p.logo_path)} alt="" className="mx-auto h-12 w-12 rounded-xl" loading="lazy" />
+            <span className="mt-1 line-clamp-2 block text-[10px] leading-tight text-neutral-300">
+              {p.provider_name.trim()}
+            </span>
+          </a>
         ))}
       </div>
     </div>
