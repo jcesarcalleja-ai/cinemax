@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Logo } from '../components/Layout'
+import { ShareIcon } from '../components/Icons'
+import { genreName } from '../lib/genres'
+import { clearFavorites, useFavorites } from '../store/favorites'
+
+const isStandalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true
+
+export default function Profile() {
+  const favs = useFavorites()
+  const [cacheMB, setCacheMB] = useState<number>()
+  const [msg, setMsg] = useState<string>()
+
+  const topGenres = useMemo(() => {
+    const count = new Map<number, number>()
+    favs.forEach((f) => f.genre_ids?.forEach((g) => count.set(g, (count.get(g) ?? 0) + 1)))
+    return [...count.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([id]) => genreName(id))
+      .filter(Boolean)
+  }, [favs])
+
+  const avg = favs.length ? favs.reduce((s, f) => s + f.vote_average, 0) / favs.length : 0
+
+  const measure = () =>
+    navigator.storage?.estimate?.().then((e) => setCacheMB(Math.round(((e.usage ?? 0) / 1024 / 1024) * 10) / 10))
+  useEffect(() => {
+    measure()
+  }, [])
+
+  const clearCache = async () => {
+    const keys = await caches.keys()
+    await Promise.all(keys.filter((k) => k.startsWith('tmdb-')).map((k) => caches.delete(k)))
+    setMsg('Caché de imágenes y datos borrada.')
+    measure()
+  }
+
+  return (
+    <div className="pt-safe px-4">
+      <div className="flex flex-col items-center pt-8 pb-6">
+        <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-gradient-to-br from-brand to-brand-dark text-4xl font-black shadow-lg shadow-brand/30">
+          C
+        </div>
+        <h1 className="mt-4 text-xl font-bold">Mi perfil</h1>
+        <p className="text-sm text-muted">Tus datos se guardan solo en este dispositivo</p>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <Stat value={String(favs.length)} label="Favoritas" />
+        <Stat value={avg ? avg.toFixed(1) : '–'} label="Nota media" />
+        <Stat value={topGenres[0] ?? '–'} label="Género top" small />
+      </div>
+      {topGenres.length > 1 && (
+        <p className="mt-3 text-center text-xs text-muted">Te gustan: {topGenres.join(', ')}</p>
+      )}
+
+      {!isStandalone() && (
+        <Card title="Instalar en tu iPhone">
+          <ol className="space-y-2 text-sm text-neutral-300">
+            <li>
+              1. En Safari, pulsa el botón <b>Compartir</b>{' '}
+              <ShareIcon width={16} height={16} className="inline -translate-y-0.5" /> de la barra inferior.
+            </li>
+            <li>
+              2. Baja y pulsa <b>«Añadir a pantalla de inicio»</b>.
+            </li>
+            <li>
+              3. Pulsa <b>«Añadir»</b>. Aparecerá el icono de CINEMAX y se abrirá a pantalla completa.
+            </li>
+          </ol>
+        </Card>
+      )}
+
+      <Card title="Almacenamiento">
+        <p className="text-sm text-neutral-300">
+          Espacio usado para funcionar sin conexión: <b>{cacheMB ?? '…'} MB</b>
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button onClick={clearCache} className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold">
+            Borrar caché
+          </button>
+          {favs.length > 0 && (
+            <button
+              onClick={() => confirm('¿Seguro que quieres borrar toda tu lista?') && clearFavorites()}
+              className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold text-red-400"
+            >
+              Vaciar mi lista
+            </button>
+          )}
+        </div>
+        {msg && <p className="mt-2 text-xs text-green-400">{msg}</p>}
+      </Card>
+
+      <Card title="Acerca de">
+        <div className="flex items-center gap-3">
+          <Logo />
+          <span className="text-xs text-muted">versión 1.0</span>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          Catálogo de películas con fines personales. CINEMAX no aloja ni distribuye películas: los tráileres proceden
+          de los canales oficiales de los estudios en YouTube y la disponibilidad en plataformas, de JustWatch.
+        </p>
+        <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="mt-4 flex items-center gap-3">
+          <img
+            src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg"
+            alt="TMDB"
+            className="h-4"
+          />
+          <span className="text-[11px] text-muted">
+            Este producto usa la API de TMDB, pero TMDB no lo respalda ni lo certifica.
+          </span>
+        </a>
+      </Card>
+    </div>
+  )
+}
+
+function Stat({ value, label, small }: { value: string; label: string; small?: boolean }) {
+  return (
+    <div className="rounded-xl bg-surface p-3 text-center">
+      <p className={`truncate font-extrabold ${small ? 'pt-1 text-[15px]' : 'text-2xl'}`}>{value}</p>
+      <p className="mt-0.5 text-[11px] text-muted">{label}</p>
+    </div>
+  )
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-5 rounded-xl bg-surface p-4">
+      <h2 className="mb-3 text-[15px] font-bold">{title}</h2>
+      {children}
+    </section>
+  )
+}
