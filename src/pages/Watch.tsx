@@ -567,6 +567,14 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
               Probar calidad {qualityText(version.sources[lighter])}
             </button>
           )}
+          {lighter < 0 && (
+            <button
+              onClick={retry}
+              className="pressable rounded-full bg-white/15 px-4 py-2 text-xs font-semibold backdrop-blur"
+            >
+              Reintentar la conexión
+            </button>
+          )}
         </div>
       )}
 
