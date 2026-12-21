@@ -368,6 +368,18 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
     setBuffered(v.currentTime / v.duration)
   }
 
+  // Si la fuente tarda mucho en responder, se ofrece una calidad más ligera
+  const [slowUrl, setSlowUrl] = useState<string>()
+  const isBusy = waiting && !error && !ended && (started || playing)
+  useEffect(() => {
+    if (!isBusy) return
+    const url = source.url
+    const t = setTimeout(() => setSlowUrl(url), 12000)
+    return () => clearTimeout(t)
+  }, [isBusy, source.url])
+  const slow = isBusy && slowUrl === source.url
+  const lighter = version.sources.findIndex((_, i) => i > Math.min(qIdx, version.sources.length - 1))
+
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(undefined), 5000)
@@ -497,6 +509,19 @@ function Player({ stream, movie }: { stream: Stream; movie?: MovieDetails }) {
       {waiting && !error && !ended && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="cx-spinner" />
+        </div>
+      )}
+      {slow && (
+        <div className="animate-fade-in absolute inset-x-0 top-[62%] z-10 flex flex-col items-center gap-2 px-8 text-center">
+          <p className="text-xs text-neutral-300">La fuente está tardando en responder.</p>
+          {lighter >= 0 && (
+            <button
+              onClick={() => chooseQuality(lighter)}
+              className="pressable rounded-full bg-white/15 px-4 py-2 text-xs font-semibold backdrop-blur"
+            >
+              Probar calidad {qualityName(version.sources[lighter])} ({version.sources[lighter].width}×{version.sources[lighter].height})
+            </button>
+          )}
         </div>
       )}
 
