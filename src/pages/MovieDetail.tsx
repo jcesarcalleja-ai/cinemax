@@ -144,7 +144,8 @@ export default function MovieDetail() {
             to="/marvel"
             className="mt-4 inline-flex items-center gap-2 rounded-md bg-brand/15 px-2.5 py-1 text-xs font-semibold text-red-300"
           >
-            UCM · {PHASE_INFO[mcu.phase].title} · Transcurre en {mcu.era}
+            UCM · {PHASE_INFO[mcu.phase].title} ·{' '}
+            {mcu.era === 'Por confirmar' ? 'Época por confirmar' : `Transcurre en ${mcu.era}`}
           </Link>
         )}
 

@@ -187,7 +187,7 @@ function List({ items, loading, showEra }: { items: Item[]; loading: boolean; sh
               </p>
               {showEra && (
                 <p className="mt-1 inline-block rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-neutral-200">
-                  Transcurre en: {m.era}
+                  {m.era === 'Por confirmar' ? 'Época por confirmar' : `Transcurre en: ${m.era}`}
                 </p>
               )}
               <button
