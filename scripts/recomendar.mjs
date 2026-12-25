@@ -5,6 +5,23 @@ import { tmdb, pool } from './tmdb-local.mjs'
 
 const HOY = new Date().toISOString().slice(0, 10)
 const vistas = JSON.parse(readFileSync('privado/vistas.json', 'utf8')).filter((v) => v.id)
+// Repetidas: fechas distintas entre Netflix, Prime y el registro completo de Prime (privado/prime-crudo.csv: t,k,d).
+// Dos fechas a menos de dos semanas cuentan como la misma vez (verla a ratos).
+const fechas = new Map()
+const apunta = (id, f) => fechas.set(id, [...(fechas.get(id) ?? []), f])
+for (const v of vistas) if (v.tipo === 'peli') apunta(v.id, v.fecha)
+if (existsSync('privado/prime-crudo.csv')) {
+  const ids = new Map(vistas.filter((v) => v.fuente === 'prime' && v.tipo === 'peli').map((v) => [v.titulo, v.id]))
+  for (const l of readFileSync('privado/prime-crudo.csv', 'utf8').split(/\r?\n/)) {
+    const [t, , f] = [...l.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"'))
+    if (ids.has(t)) apunta(ids.get(t), f)
+  }
+}
+for (const [id, fs] of fechas) {
+  const veces = []
+  for (const f of [...new Set(fs)].sort()) if (!veces.length || Date.parse(f) - Date.parse(veces.at(-1)) > 14 * 864e5) veces.push(f)
+  fechas.set(id, veces)
+}
 // Vistas fuera de Netflix y Prime (cine, Disney+…), dichas a mano: { "id de TMDB": "título" }. Sin fecha: peso medio.
 if (existsSync('privado/vistas-extra.json'))
   for (const id of Object.keys(JSON.parse(readFileSync('privado/vistas-extra.json', 'utf8'))))
@@ -40,7 +57,7 @@ const suma = (m, k, n) => m.set(k, (m.get(k) ?? 0) + n)
 const TVG = { 10759: [28, 12], 10765: [878, 14], 10768: [10752], 80: [80], 35: [35], 18: [18], 9648: [9648], 16: [16] }
 for (const p of pelis) {
   const d = datos.get(p.id); if (!d) continue
-  p.peso = recencia(p.fecha) * (1 + 0.25 * Math.min(p.veces - 1, 2))
+  p.peso = recencia(p.fecha) * (1 + 0.5 * Math.min((fechas.get(p.id)?.length ?? 1) - 1, 2)) // repetirla es señal de que gustó
   kw(d).forEach((k) => suma(temas, k, p.peso)); d.genres.forEach((g) => suma(generos, g.id, p.peso))
 }
 for (const s of series) {
@@ -147,10 +164,16 @@ for (const p of [...pelis].sort((a, b) => b.fecha.localeCompare(a.fecha))) {
   vistosGen.add(key); n++
   filas.push(fila(`por-${d.id}`, `Porque viste «${d.title}»`, undefined, coge(cs, 14, { repite: 2 })))
 }
+const repetidas = [...fechas].filter(([id, f]) => f.length > 1 && datos.has(id))
+  .sort((a, b) => b[1].length - a[1].length || b[1].at(-1).localeCompare(a[1].at(-1)))
+if (repetidas.length) filas.splice(4, 0, {
+  id: 'repetidas', titulo: `Las has visto más de una vez · ${repetidas.length}`, sub: 'Según las fechas de Netflix y Prime Video',
+  pelis: repetidas.map(([id, f]) => ({ ...mini(datos.get(id)), motivo: `${f.length} veces · ${[...new Set(f.map((x) => x.slice(0, 4)))].join(', ')}` })),
+})
 const perfil = { v: 1, creado: HOY, vistas: [...visto], filas: filas.filter((f) => f.pelis.length >= 5) }
 writeFileSync('privado/perfil.json', JSON.stringify(perfil))
 const nombres = (m, src) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([i]) => src.get(i)).join(', ')
 const kn = new Map([...datos.values(), ...tv].flatMap((d) => (d.keywords?.keywords ?? d.keywords?.results ?? []).map((x) => [x.id, x.name])))
 const gn = new Map([...datos.values()].flatMap((d) => d.genres.map((x) => [x.id, x.name])))
 console.log('Géneros:', nombres(generos, gn), '\nTemas:', nombres(temas, kn), `\n${JSON.stringify(perfil).length} bytes, ${visto.size} vistas`)
-for (const f of perfil.filas) console.log(`\n## ${f.titulo} (${f.pelis.length})\n` + f.pelis.map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}${f.id === 'top' ? ` [${p.motivo}]` : ''}`).join(' | '))
+for (const f of perfil.filas) console.log(`\n## ${f.titulo} (${f.pelis.length})\n` + f.pelis.map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}${['top', 'repetidas'].includes(f.id) ? ` [${p.motivo}]` : ''}`).join(' | '))
