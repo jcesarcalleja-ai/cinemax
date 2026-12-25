@@ -1,10 +1,14 @@
 // Paso 2: calcula las recomendaciones a partir de privado/vistas.json y escribe privado/perfil.json.
 // Uso (en el PC): node scripts/recomendar.mjs
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmdb, pool } from './tmdb-local.mjs'
 
 const HOY = new Date().toISOString().slice(0, 10)
 const vistas = JSON.parse(readFileSync('privado/vistas.json', 'utf8')).filter((v) => v.id)
+// Vistas fuera de Netflix y Prime (cine, Disney+…), dichas a mano: { "id de TMDB": "título" }. Sin fecha: peso medio.
+if (existsSync('privado/vistas-extra.json'))
+  for (const id of Object.keys(JSON.parse(readFileSync('privado/vistas-extra.json', 'utf8'))))
+    vistas.push({ id: Number(id), tipo: 'peli', fecha: new Date(Date.now() - 3 * 31557600000).toISOString().slice(0, 10), veces: 1 })
 const junta = (tipo) => {
   const m = new Map()
   for (const v of vistas.filter((x) => x.tipo === tipo)) {
@@ -123,7 +127,7 @@ filas.push(fila('top', 'Elegidas para ti', 'Según lo que has visto en Netflix y
 const dia = new Date(HOY + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })
 filas.push(fila('netflix', 'Para ti, en Netflix', `Incluidas en Netflix España a ${dia}`, coge(nuevas.filter((c) => en(c, 8, 1796)), 18, { repite: 2 }), true))
 filas.push(fila('prime', 'Para ti, en Prime Video', `Incluidas en Prime Video España a ${dia}`, coge(nuevas.filter((c) => en(c, 9, 119, 2100)), 18, { repite: 2 }), true))
-filas.push({ id: 'sagas', titulo: 'Te faltan de tus sagas', sub: 'No constan en tu historial de Netflix ni de Prime', pelis: sagas.map((s) => s.faltan[0]).filter((f) => lista.some((c) => c.id === f.id)).slice(0, 24).map((f) => mini(lista.find((c) => c.id === f.id).d)) })
+filas.push({ id: 'sagas', titulo: 'Te faltan de tus sagas', sub: 'No me consta que las hayas visto', pelis: sagas.map((s) => s.faltan[0]).filter((f) => lista.some((c) => c.id === f.id)).slice(0, 24).map((f) => mini(lista.find((c) => c.id === f.id).d)) })
 filas.push(fila('militar', 'Operaciones especiales y guerra', undefined, coge(nuevas.filter((c) => (g(c, 10752) || k(c, /^(special forces|navy seal.*|sniper|mercenary|u\.s\. (army|marine|navy).*|black ops|hostage rescue|cia|commando|elite unit)$/i) && g(c, 28)) && !g(c, 878, 14, 16, 35)), 18, { repite: 2 })))
 filas.push(fila('crimen', 'Crímenes, mentes y detectives', undefined, coge(nuevas.filter((c) => g(c, 80, 9648) && g(c, 53, 18) && !g(c, 35, 16, 878, 14)), 18, { repite: 2 })))
 filas.push(fila('comedia', 'Comedias para reírte', undefined, coge(nuevas.filter((c) => g(c, 35) && !g(c, 16, 10751, 28, 53, 80, 18, 878, 14, 27, 99)), 18, { repite: 2 })))
