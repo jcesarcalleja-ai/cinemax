@@ -14,15 +14,28 @@ const ORIGINS = [
 
 const cors = (origin) => ({
   'Access-Control-Allow-Origin': origin && ORIGINS.some((r) => r.test(origin)) ? origin : 'https://jcesarcalleja-ai.github.io',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Max-Age': '86400',
   Vary: 'Origin',
 })
+
+/** Recomendaciones personales: el código llega en el cuerpo y solo se busca su hash. Nunca se guarda en caché. */
+async function perfil(req, env, headers) {
+  const codigo = (await req.text()).slice(0, 40).trim()
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codigo))
+  const hash = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  const datos = /^[A-Z0-9]{12}$/.test(codigo) ? await env.PERFILES.get(hash) : null
+  return new Response(datos ?? 'Código incorrecto', {
+    status: datos ? 200 : 404,
+    headers: { ...headers, 'Cache-Control': 'no-store', 'Content-Type': datos ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' },
+  })
+}
 
 export default {
   async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin')
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) })
+    if (req.method === 'POST' && new URL(req.url).pathname === '/perfil') return perfil(req, env, cors(origin))
     if (req.method !== 'GET') return new Response('Método no permitido', { status: 405, headers: cors(origin) })
 
     const url = new URL(req.url)

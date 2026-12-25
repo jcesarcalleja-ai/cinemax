@@ -25,3 +25,6 @@ dist-ssr
 
 # Cloudflare Wrangler
 .wrangler
+
+# Datos personales (historial de Netflix y Prime): no se suben nunca, el repositorio es público
+privado/

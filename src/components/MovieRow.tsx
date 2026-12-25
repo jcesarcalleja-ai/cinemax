@@ -1,12 +1,14 @@
 import { Link } from 'react-router'
 import { isPlayable } from '../data/streams'
+import { useVistas } from '../store/gustos'
 import type { Movie } from '../lib/types'
 import { PlayIcon } from './Icons'
 import { Poster } from './Poster'
 
 interface Props {
   title: string
-  movies?: Movie[]
+  /** motivo: texto bajo el cartel («Porque viste…») */
+  movies?: (Movie & { motivo?: string })[]
   loading?: boolean
   size?: 'md' | 'lg'
   ranked?: boolean
@@ -26,6 +28,8 @@ interface Props {
 export function MovieRow({ title, movies, loading, size = 'md', ranked, progress, linkTo, withYear, subtitle, moreTo }: Props) {
   const w = size === 'lg' ? 'w-[42vw] max-w-[200px]' : 'w-[30vw] max-w-[150px]'
   const sizes = size === 'lg' ? '(max-width: 480px) 42vw, 200px' : '(max-width: 480px) 30vw, 150px'
+
+  const vistas = useVistas()
 
   if (!loading && (!movies || movies.length === 0)) return null
 
@@ -70,6 +74,11 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                       <PlayIcon width={9} height={9} /> VER
                     </span>
                   )}
+                  {vistas.has(m.id) && !progress && (
+                    <span className="absolute top-1.5 right-1.5 rounded bg-black/75 px-1 py-0.5 text-[9px] font-bold tracking-wide text-white shadow">
+                      ✓ VISTA
+                    </span>
+                  )}
                   {progress?.[m.id] != null && (
                     <>
                       <span className="absolute inset-0 flex items-center justify-center">
@@ -81,6 +90,9 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                         <span className="block h-full bg-brand" style={{ width: `${Math.round(progress[m.id] * 100)}%` }} />
                       </span>
                     </>
+                  )}
+                  {m.motivo && (
+                    <p className="mt-1.5 line-clamp-3 text-[11px] leading-tight text-neutral-400">{m.motivo}</p>
                   )}
                   {withYear && (
                     <>

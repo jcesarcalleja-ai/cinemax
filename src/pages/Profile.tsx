@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { Logo } from '../components/Layout'
 import { ShareIcon } from '../components/Icons'
 import { genreName } from '../lib/genres'
 import { clearFavorites, useFavorites } from '../store/favorites'
+import { activarGustos, borrarGustos, usePerfil } from '../store/gustos'
 import { clearProgress, useContinueWatching } from '../store/progress'
 
 const isStandalone = () =>
@@ -76,6 +78,8 @@ export default function Profile() {
         </Card>
       )}
 
+      <Gustos />
+
       <Card title="Almacenamiento">
         <p className="text-sm text-neutral-300">
           Espacio usado para funcionar sin conexión: <b>{cacheMB ?? '…'} MB</b>
@@ -127,6 +131,81 @@ export default function Profile() {
         </a>
       </Card>
     </div>
+  )
+}
+
+/** Activar las recomendaciones con el código (o con el enlace …/perfil#codigo=XXXX) */
+function Gustos() {
+  const perfil = usePerfil()
+  const nav = useNavigate()
+  const [codigo, setCodigo] = useState('')
+  const [estado, setEstado] = useState<{ cargando?: boolean; error?: string }>({})
+
+  const activar = async (c: string) => {
+    setEstado({ cargando: true })
+    try {
+      await activarGustos(c)
+      setEstado({})
+      nav('/para-ti', { replace: true })
+    } catch (e) {
+      setEstado({ error: (e as Error).message })
+    }
+  }
+  useEffect(() => {
+    const c = new URLSearchParams(location.hash.slice(1)).get('codigo')
+    if (c) activar(c)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Card title="Mis recomendaciones">
+      {perfil ? (
+        <>
+          <p className="text-sm text-neutral-300">
+            Activadas, según tu historial de Netflix y Prime Video ({perfil.vistas.length} películas vistas).
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link to="/para-ti" className="pressable rounded-md bg-brand px-3.5 py-2 text-sm font-semibold">
+              Ver «Para ti»
+            </Link>
+            <button
+              onClick={() => confirm('¿Quitar las recomendaciones de este dispositivo?') && borrarGustos()}
+              className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold text-red-400"
+            >
+              Quitar
+            </button>
+          </div>
+        </>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            activar(codigo)
+          }}
+        >
+          <p className="text-sm text-neutral-300">Escribe tu código para ver recomendaciones según lo que has visto.</p>
+          <div className="mt-3 flex gap-2">
+            <input
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value)}
+              placeholder="XXXX-XXXX-XXXX"
+              aria-label="Código de recomendaciones"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-w-0 flex-1 rounded-md bg-surface-2 px-3 py-2 text-base uppercase outline-none focus:ring-2 focus:ring-brand"
+            />
+            <button
+              disabled={estado.cargando}
+              className="pressable shrink-0 rounded-md bg-brand px-3.5 py-2 text-sm font-semibold disabled:opacity-50"
+            >
+              {estado.cargando ? 'Activando…' : 'Activar'}
+            </button>
+          </div>
+          {estado.error && <p className="mt-2 text-xs text-red-400">{estado.error}</p>}
+        </form>
+      )}
+    </Card>
   )
 }
 

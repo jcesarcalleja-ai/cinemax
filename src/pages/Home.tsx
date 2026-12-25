@@ -9,6 +9,7 @@ import { useAsync } from '../hooks/useAsync'
 import { api } from '../lib/tmdb'
 import type { Movie } from '../lib/types'
 import { useFavorites } from '../store/favorites'
+import { usePerfil } from '../store/gustos'
 import { useContinueWatching } from '../store/progress'
 
 const GENRE_ROWS = [
@@ -26,6 +27,9 @@ const GENRE_ROWS = [
 export default function Home() {
   const favorites = useFavorites()
   const seed = favorites[0]
+  // Recomendaciones según el historial de Netflix y Prime (si se han activado en Perfil)
+  const perfil = usePerfil()
+  const [elegidas, ...otras] = (perfil?.filas ?? []).filter((f) => ['top', 'netflix', 'prime', 'sagas'].includes(f.id))
 
   const trending = useAsync(api.trending, [])
   const popular = useAsync(api.popular, [])
@@ -76,6 +80,10 @@ export default function Home() {
         />
         <MovieRow title="Para ver ahora en CINEMAX" movies={watchable.data} loading={watchable.loading} size="lg" />
 
+        {elegidas && (
+          <MovieRow title={elegidas.titulo} subtitle={elegidas.sub} movies={elegidas.pelis} size="lg" moreTo="/para-ti" />
+        )}
+
         {/* Marvel: categoría principal */}
         <section className="mb-3">
           <div className="mb-2.5 flex items-baseline justify-between px-4">
@@ -100,6 +108,9 @@ export default function Home() {
         </section>
         <MovieRow title="Universo Marvel" movies={marvel.data} loading={marvel.loading} size="lg" moreTo="/marvel?orden=fases" />
 
+        {otras.map((f) => (
+          <MovieRow key={f.id} title={f.titulo} subtitle={f.sub} movies={f.pelis} moreTo="/para-ti" />
+        ))}
         <MovieRow title="Tendencias esta semana" movies={trending.data?.slice(0, 10)} loading={trending.loading} ranked />
         <MovieRow
           title="Gratis en España en otras plataformas"
@@ -110,11 +121,13 @@ export default function Home() {
         />
         <MovieRow title="Ahora en cines" movies={nowPlaying.data} loading={nowPlaying.loading} size="lg" />
         <MovieRow title="Populares en CINEMAX" movies={popular.data} loading={popular.loading} />
-        <MovieRow
-          title={seed ? `Porque te gusta «${seed.title}»` : 'Recomendadas para ti'}
-          movies={recs.data}
-          loading={recs.loading}
-        />
+        {(seed || !perfil) && (
+          <MovieRow
+            title={seed ? `Porque te gusta «${seed.title}»` : 'Recomendadas para ti'}
+            movies={recs.data}
+            loading={recs.loading}
+          />
+        )}
         <MovieRow title="Próximos estrenos" movies={upcoming.data} loading={upcoming.loading} />
         <MovieRow title="Las mejor valoradas" movies={topRated.data} loading={topRated.loading} />
         {GENRE_ROWS.map((g, i) => (

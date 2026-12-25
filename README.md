@@ -55,6 +55,19 @@ Para cada película se muestra primero si se ve en CINEMAX; si no, si está grat
 legal española (RTVE Play, Pluto TV, Rakuten TV, Plex…), y después suscripción, alquiler y compra. Los datos son de
 JustWatch a través de TMDB. Esas plataformas se abren fuera de CINEMAX; nunca se presenta un tráiler como película.
 
+## Recomendaciones personales («Para ti»)
+
+Se calculan en el PC con el historial de Netflix y Prime Video. **El repositorio y la web son públicos**, así que ni el
+historial ni las recomendaciones están aquí: viven en `privado/` (ignorada por git) y en Cloudflare KV, protegidas por
+un código de 12 caracteres (`privado/codigo.txt`) que se escribe una vez en Perfil.
+
+```
+# con privado/netflix.csv (Title,Date) y privado/prime.csv (titulo,tipo,fecha) actualizados:
+node scripts/historial.mjs      # identifica cada título en TMDB (revisar lo que imprime; correcciones.json lo arregla)
+node scripts/recomendar.mjs     # calcula las filas
+node scripts/subir-perfil.mjs   # las publica; el iPhone las recoge solo (como mucho, en un día)
+```
+
 ## Clave de TMDB (no está en la web)
 
 La web no lleva ninguna clave. Pide los datos a `https://cinemax-api.cinemax-pwa.workers.dev` (carpeta `worker/`,

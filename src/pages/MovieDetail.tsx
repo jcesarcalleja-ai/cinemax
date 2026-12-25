@@ -24,6 +24,7 @@ import {
   type TrailerInfo,
 } from '../lib/tmdb'
 import { toggleFavorite, useIsFavorite } from '../store/favorites'
+import { useVistas } from '../store/gustos'
 import { formatTime, isResumable, useProgress } from '../store/progress'
 import { getStream, qualityName } from '../data/streams'
 
@@ -35,6 +36,7 @@ export default function MovieDetail() {
   const { data: m, error, loading, retry } = useAsync(() => api.details(movieId), [movieId])
   const fav = useIsFavorite(movieId)
   const progress = useProgress(movieId)
+  const yaVista = useVistas().has(movieId)
   const [playing, setPlaying] = useState<TrailerInfo>()
   const [bdLoaded, setBdLoaded] = useState(false)
 
@@ -150,6 +152,7 @@ export default function MovieDetail() {
             )}
             <span>{year(m.release_date)}</span>
             {m.runtime ? <span>{runtimeText(m.runtime)}</span> : null}
+            {yaVista && <span className="font-semibold text-green-400">✓ Ya la has visto</span>}
           </div>
         </div>
       </div>

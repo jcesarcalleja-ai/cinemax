@@ -4,3 +4,8 @@ name = "cinemax-api"
 main = "index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+
+# Recomendaciones personales. Se guardan con el hash del código, así que ni siquiera aquí aparece el código en claro.
+[[kv_namespaces]]
+binding = "PERFILES"
+id = "476936c4331a418db935c714403f42b0"
