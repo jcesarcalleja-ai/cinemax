@@ -9,6 +9,9 @@ const vistas = JSON.parse(readFileSync('privado/vistas.json', 'utf8')).filter((v
 if (existsSync('privado/vistas-extra.json'))
   for (const id of Object.keys(JSON.parse(readFileSync('privado/vistas-extra.json', 'utf8'))))
     vistas.push({ id: Number(id), tipo: 'peli', fecha: new Date(Date.now() - 3 * 31557600000).toISOString().slice(0, 10), veces: 1 })
+// Preferencias opcionales: { "desde": 2000 } no recomienda películas anteriores a ese año, y las de la década siguiente pesan algo menos
+const { desde = 0 } = existsSync('privado/preferencias.json') ? JSON.parse(readFileSync('privado/preferencias.json', 'utf8')) : {}
+const anio = (d) => Number(d.release_date?.slice(0, 4)) || 0
 const junta = (tipo) => {
   const m = new Map()
   for (const v of vistas.filter((x) => x.tipo === tipo)) {
@@ -51,7 +54,7 @@ const cand = new Map()
 for (const p of pelis) {
   const recs = datos.get(p.id)?.recommendations?.results ?? []
   recs.forEach((r, i) => {
-    if (visto.has(r.id) || !r.poster_path || !r.release_date || r.release_date > HOY || r.vote_count < 300) return
+    if (visto.has(r.id) || !r.poster_path || !r.release_date || r.release_date > HOY || r.vote_count < 300 || anio(r) < desde) return
     const c = cand.get(r.id) ?? { id: r.id, puntos: 0, por: [] }
     const pt = p.peso / (1 + i * 0.12)
     c.puntos += pt; c.por.push([pt, p.id]); cand.set(r.id, c)
@@ -63,7 +66,7 @@ const cols = new Map()
 for (const p of pelis) { const c = datos.get(p.id)?.belongs_to_collection; if (c) { const e = cols.get(c.id) ?? { id: c.id, peso: 0, n: 0 }; e.peso += p.peso; e.n++; cols.set(c.id, e) } }
 const sagas = (await pool([...cols.values()], 12, async (c) => ({ ...c, d: await sinError(tmdb(`collection/${c.id}`, { language: 'es-ES' })) })))
   .filter((c) => c.d).map((c) => {
-    const ok = c.d.parts.filter((x) => x.release_date && x.release_date <= HOY && x.poster_path && x.vote_count >= 400)
+    const ok = c.d.parts.filter((x) => anio(x) >= desde && x.release_date && x.release_date <= HOY && x.poster_path && x.vote_count >= 400)
     return { ...c, faltan: ok.filter((x) => !visto.has(x.id)).sort((a, b) => a.release_date.localeCompare(b.release_date)), total: ok.length }
   }).filter((c) => c.faltan.length && c.total > 1)
   .sort((a, b) => b.peso * (b.n / b.total) - a.peso * (a.n / a.total))
@@ -76,7 +79,7 @@ await pool(pre, 12, async (c) => {
   if (!col || cols.has(col.id)) return
   const partes = (await sinError(tmdb(`collection/${col.id}`, { language: 'es-ES' })))?.parts ?? []
   const primera = partes.filter((x) => x.release_date && x.poster_path).sort((a, b) => a.release_date.localeCompare(b.release_date))[0]
-  if (!primera || primera.id === c.id || primera.vote_average < 6.5 || primera.vote_count < 300) return
+  if (!primera || primera.id === c.id || primera.vote_average < 6.5 || primera.vote_count < 300 || anio(primera) < desde) return
   const d = await sinError(full(primera.id))
   if (d) { c.id = d.id; c.d = d }
 })
@@ -97,7 +100,7 @@ for (const c of lista) {
   const nota = (c.d.vote_average * c.d.vote_count + 6.4 * 800) / (c.d.vote_count + 800)
   c.temas = ks.reduce((a, b) => a + b, 0) / 2
   c.gen = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : 0
-  c.score = (Math.log2(1 + c.puntos * 2) + c.temas + c.gen) * Math.max(0.1, (nota - 5) / 2) // la nota evita recomendar lo malo
+  c.score = (Math.log2(1 + c.puntos * 2) + c.temas + c.gen) * Math.max(0.1, (nota - 5) / 2) * (desde && anio(c.d) < desde + 10 ? 0.75 : 1) // la nota evita recomendar lo malo
   c.por = c.por.sort((a, b) => b[0] - a[0]).slice(0, 2).map(([, id]) => datos.get(id).title)
 }
 lista.sort((a, b) => b.score - a.score)
