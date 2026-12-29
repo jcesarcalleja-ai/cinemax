@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { BackIcon, CheckIcon, PlayIcon, PlusIcon, ShareIcon, StarIcon } from '../components/Icons'
 import { ErrorBox } from '../components/Layout'
+import { Fila } from '../components/Fila'
 import { MovieRow } from '../components/MovieRow'
 import { Poster } from '../components/Poster'
 import { TrailerModal } from '../components/TrailerModal'
@@ -267,7 +268,7 @@ export default function MovieDetail() {
       {trailers.length > 0 && (
         <section className="mt-7">
           <h2 className="mb-2.5 px-4 text-[17px] font-bold">Tráileres oficiales</h2>
-          <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4">
+          <Fila id="trailers" className="snap-x snap-mandatory scroll-px-4 gap-3 px-4">
             {trailers.map((t) => (
               <button
                 key={t.video.key}
@@ -292,7 +293,7 @@ export default function MovieDetail() {
                 <p className="mt-1.5 line-clamp-1 text-xs font-medium text-neutral-200">{t.video.name}</p>
               </button>
             ))}
-          </div>
+          </Fila>
           <p className="mt-2 px-4 text-[11px] text-muted">
             Vídeos de los canales oficiales en YouTube. La calidad indicada es la máxima declarada en TMDB; si no
             aparece, no está verificada.
@@ -343,7 +344,7 @@ export default function MovieDetail() {
       {cast.length > 0 && (
         <section className="mt-7">
           <h2 className="mb-2.5 px-4 text-[17px] font-bold">Reparto</h2>
-          <div className="no-scrollbar flex gap-3 overflow-x-auto px-4">
+          <Fila id="reparto" className="gap-3 px-4">
             {cast.map((c) => (
               <div key={c.id + c.character} className="w-[84px] shrink-0 text-center">
                 <div className="mx-auto h-[84px] w-[84px] overflow-hidden rounded-full bg-surface-2">
@@ -359,7 +360,7 @@ export default function MovieDetail() {
                 <p className="line-clamp-2 text-[11px] leading-tight text-muted">{c.character}</p>
               </div>
             ))}
-          </div>
+          </Fila>
         </section>
       )}
 
@@ -399,7 +400,7 @@ function ProviderGroup({ label, list, title, link }: { label: string; list: Prov
   return (
     <div>
       <p className="mb-2 text-xs font-semibold text-neutral-400">{label}</p>
-      <div className="no-scrollbar -mx-3.5 flex gap-3 overflow-x-auto px-3.5">
+      <Fila id={label} className="-mx-3.5 gap-3 px-3.5">
         {list.map((p) => (
           <a
             key={p.provider_id}
@@ -414,7 +415,7 @@ function ProviderGroup({ label, list, title, link }: { label: string; list: Prov
             </span>
           </a>
         ))}
-      </div>
+      </Fila>
     </div>
   )
 }

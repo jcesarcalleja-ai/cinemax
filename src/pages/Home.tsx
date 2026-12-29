@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
+import { Fila } from '../components/Fila'
 import { Hero } from '../components/Hero'
 import { ErrorBox, TopBar } from '../components/Layout'
 import { MovieRow } from '../components/MovieRow'
@@ -94,7 +95,7 @@ export default function Home() {
               Ver todo ›
             </Link>
           </div>
-          <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
+          <Fila id="marvel-personajes" className="gap-2 px-4">
             {FRANCHISES.map((f) => (
               <Link
                 key={f.slug}
@@ -104,7 +105,7 @@ export default function Home() {
                 {f.name}
               </Link>
             ))}
-          </div>
+          </Fila>
         </section>
         <MovieRow title="Universo Marvel" movies={marvel.data} loading={marvel.loading} size="lg" moreTo="/marvel?orden=fases" />
 

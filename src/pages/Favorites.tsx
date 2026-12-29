@@ -14,9 +14,12 @@ const SORTS: { id: Sort; label: string }[] = [
   { id: 'nota', label: 'Puntuación' },
 ]
 
+// Se recuerda mientras la app está abierta: al volver de una ficha, la lista sigue en el mismo orden
+let ultimoOrden: Sort = 'recientes'
+
 export default function Favorites() {
   const favs = useFavorites()
-  const [sort, setSort] = useState<Sort>('recientes')
+  const [sort, setSort] = useState<Sort>(ultimoOrden)
   const [editing, setEditing] = useState(false)
 
   const list = useMemo(() => {
@@ -60,7 +63,10 @@ export default function Favorites() {
             {SORTS.map((s) => (
               <button
                 key={s.id}
-                onClick={() => setSort(s.id)}
+                onClick={() => {
+                  ultimoOrden = s.id
+                  setSort(s.id)
+                }}
                 className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium ${sort === s.id ? 'border-white bg-white text-black' : 'border-line text-neutral-300'}`}
               >
                 {s.label}

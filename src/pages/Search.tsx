@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ErrorBox } from '../components/Layout'
 import { CloseIcon, PlayIcon, SearchIcon } from '../components/Icons'
+import { Fila } from '../components/Fila'
 import { Poster } from '../components/Poster'
 import { useDebounced } from '../hooks/useAsync'
 import { isPlayable, STREAMS } from '../data/streams'
@@ -139,7 +140,7 @@ export default function Search() {
         </div>
 
         {/* Filtros */}
-        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3">
+        <Fila id="filtros" className="gap-2 px-4 pb-3">
           <select
             value={year ?? ''}
             onChange={(e) => setParam('anio', e.target.value || undefined)}
@@ -170,7 +171,7 @@ export default function Search() {
               {g.name}
             </button>
           ))}
-        </div>
+        </Fila>
       </div>
 
       <div className="px-4 pt-2">

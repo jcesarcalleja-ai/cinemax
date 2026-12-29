@@ -1,6 +1,7 @@
-﻿import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useOnline } from '../hooks/useAsync'
+import { useRecordarPagina } from '../hooks/usePosicion'
 import { HeartIcon, HomeIcon, SearchIcon, ShieldIcon, UserIcon, WifiOffIcon } from './Icons'
 
 const TABS = [
@@ -15,10 +16,8 @@ export function Layout() {
   const online = useOnline()
   const { pathname } = useLocation()
 
-  // Al cambiar de pantalla, volver arriba (como en una app)
-  useEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [pathname])
+  // Pantalla nueva: arriba del todo. Al volver atrás: donde estabas, también dentro de cada fila.
+  useRecordarPagina()
 
   return (
     <div className="mx-auto min-h-dvh max-w-[640px]">

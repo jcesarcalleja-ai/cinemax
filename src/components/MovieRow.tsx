@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { isPlayable } from '../data/streams'
 import { useVistas } from '../store/gustos'
 import type { Movie } from '../lib/types'
+import { Fila } from './Fila'
 import { PlayIcon } from './Icons'
 import { Poster } from './Poster'
 
@@ -46,7 +47,7 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
         </div>
         {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
       </div>
-      <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-2 overflow-x-auto px-4">
+      <Fila id={title} listo={!loading && !!movies} className="snap-x snap-mandatory scroll-px-4 gap-2 px-4">
         {loading || !movies
           ? Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className={`${w} shrink-0`}>
@@ -103,7 +104,7 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                 </div>
               </Link>
             ))}
-      </div>
+      </Fila>
     </section>
   )
 }

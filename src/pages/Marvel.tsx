@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
+import { Fila } from '../components/Fila'
 import { MovieRow } from '../components/MovieRow'
 import { Poster } from '../components/Poster'
 import { FRANCHISES, MARVEL_ENTERTAINMENT, MCU, PHASE_INFO, SAGAS, type McuEntry } from '../data/mcu'
 import { useAsync } from '../hooks/useAsync'
+import { hayPosicion } from '../hooks/usePosicion'
 import { api, backdropSrc, dateES, franchiseMovies, year } from '../lib/tmdb'
 import type { MovieDetails } from '../lib/types'
 
@@ -129,14 +131,15 @@ function ByHero() {
     () => Promise.all(FRANCHISES.map((f) => franchiseMovies(f.collections, f.extra))),
     [],
   )
-  // Si venimos de un atajo de Inicio (/marvel#spider-man), bajar hasta ese personaje
+  // Si venimos de un atajo de Inicio (/marvel#spider-man), bajar hasta ese personaje (salvo al volver atrás)
+  const [volviendo] = useState(hayPosicion)
   useEffect(() => {
-    if (!hash || !data.data) return
+    if (!hash || !data.data || volviendo) return
     document.getElementById(`saga-${hash.slice(1)}`)?.scrollIntoView({ block: 'start' })
-  }, [hash, data.data])
+  }, [hash, data.data, volviendo])
   return (
     <>
-      <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto px-4">
+      <Fila id="personajes" className="mb-4 gap-2 px-4">
         {FRANCHISES.map((f) => (
           <a
             key={f.slug}
@@ -150,7 +153,7 @@ function ByHero() {
             {f.name}
           </a>
         ))}
-      </div>
+      </Fila>
       {FRANCHISES.map((f, i) => (
         <div key={f.slug} id={`saga-${f.slug}`} className="scroll-mt-[calc(var(--safe-top)+64px)]">
           <MovieRow
@@ -187,7 +190,7 @@ function ByPhase({ items, loading }: { items: Item[]; loading: boolean }) {
                     {PHASE_INFO[p].years} · {list.length} películas
                   </span>
                 </div>
-                <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4">
+                <Fila id={`fase-${p}`} listo={!loading} className="snap-x snap-mandatory scroll-px-4 gap-2.5 px-4">
                   {list.map((m) => (
                     <Link key={m.id} to={`/pelicula/${m.id}`} className="pressable w-[34vw] max-w-[170px] shrink-0 snap-start">
                       {loading ? (
@@ -199,7 +202,7 @@ function ByPhase({ items, loading }: { items: Item[]; loading: boolean }) {
                       <p className="text-[11px] text-muted">{year(m.date)}</p>
                     </Link>
                   ))}
-                </div>
+                </Fila>
               </div>
             )
           })}
