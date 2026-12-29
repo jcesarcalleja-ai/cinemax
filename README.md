@@ -1,6 +1,7 @@
 # CINEMAX
 
-PWA de catálogo de cine (React + Vite + TypeScript + Tailwind), en castellano, pensada para Safari de iPhone.
+PWA para decidir **qué película ver** (React + Vite + TypeScript + Tailwind), en castellano, pensada para Safari de iPhone:
+propone películas nuevas según lo que has visto y también las que viste hace tiempo, para volver a verlas.
 
 **Web:** https://jcesarcalleja-ai.github.io/cinemax/
 

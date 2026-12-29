@@ -162,6 +162,9 @@ export default function Search() {
           <button onClick={() => setParam('espanol', spanish ? undefined : '1')} className={chip(spanish)}>
             Cine español
           </button>
+          <Link to="/marvel" className={chip(false)}>
+            Marvel
+          </Link>
           {GENRES.map((g) => (
             <button
               key={g.id}

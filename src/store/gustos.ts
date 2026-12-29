@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import type { Movie } from '../lib/types'
 
 /**
@@ -10,8 +10,8 @@ const KEY = 'cinemax:gustos:v1'
 const CADA = 6 * 60 * 60 * 1000 // se recalculan solas cada madrugada; se mira si hay nuevas cada 6 horas
 
 export type Plataforma = 'netflix' | 'prime' | 'disney' | 'hbo' | 'gratis'
-/** min: duración; en: plataformas en España donde está incluida */
-export type Recomendada = Movie & { motivo?: string; min?: number; en?: Plataforma[] }
+/** min: duración; en: plataformas en España donde está incluida; ult y veces: cuándo la viste por última vez y cuántas; n: nota corregida por número de votos */
+export type Recomendada = Movie & { motivo?: string; min?: number; en?: Plataforma[]; ult?: string; veces?: number; n?: number }
 export interface Fila {
   id: string
   titulo: string
@@ -24,6 +24,9 @@ interface Perfil {
   vistas: number[]
   /** Lista larga para filtrar, de más a menos afín */
   todas?: Recomendada[]
+  /** Todo lo que has visto, y filas para volver a ver */
+  historial?: Recomendada[]
+  filasVistas?: Fila[]
   filas: Fila[]
 }
 interface Guardado {
@@ -84,6 +87,16 @@ function write(next: Guardado | null) {
 
 export const usePerfil = () => useSyncExternalStore(subscribe, () => state?.perfil)
 export const useVistas = () => useSyncExternalStore(subscribe, () => vistas)
+/** Películas vistas con sus datos, incluidas las que acabas de marcar (y sin las que has desmarcado, salvo `tambien`) */
+export function useHistorial(tambien?: Set<number>): Recomendada[] {
+  const perfil = usePerfil()
+  const v = useVistas()
+  return useMemo(() => {
+    const h = (perfil?.historial ?? []).filter((m) => v.has(m.id) || tambien?.has(m.id))
+    const ya = new Set(h.map((m) => m.id))
+    return [...h, ...(perfil?.todas ?? []).filter((m) => v.has(m.id) && !ya.has(m.id))]
+  }, [perfil, v, tambien])
+}
 /** Las vistas en este momento, sin suscribirse: para que un cartel recién marcado no desaparezca bajo el dedo */
 export const vistasAhora = () => vistas
 export const borrarGustos = () => write(null)
@@ -150,7 +163,7 @@ sincronizar()
 
 // Al abrir la app o volver a ella se buscan recomendaciones nuevas; si falla, se siguen usando las guardadas
 function actualizar() {
-  if (state && (Date.now() - state.bajado > CADA || !state.perfil.todas)) activarGustos(state.codigo).catch(() => {})
+  if (state && (Date.now() - state.bajado > CADA || !state.perfil.historial)) activarGustos(state.codigo).catch(() => {})
 }
 actualizar()
 document.addEventListener('visibilitychange', () => {

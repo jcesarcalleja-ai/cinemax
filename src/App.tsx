@@ -10,6 +10,7 @@ const Favorites = lazy(() => import('./pages/Favorites'))
 const Profile = lazy(() => import('./pages/Profile'))
 const MovieDetail = lazy(() => import('./pages/MovieDetail'))
 const ParaTi = lazy(() => import('./pages/ParaTi'))
+const Vistas = lazy(() => import('./pages/Vistas'))
 const Watch = lazy(() => import('./pages/Watch'))
 
 const page = (el: ReactNode) => <Suspense fallback={<div className="min-h-dvh" />}>{el}</Suspense>
@@ -23,6 +24,7 @@ const router = createBrowserRouter([
       { path: '/marvel', element: page(<Marvel />) },
       { path: '/favoritos', element: page(<Favorites />) },
       { path: '/para-ti', element: page(<ParaTi />) },
+      { path: '/vistas', element: page(<Vistas />) },
       { path: '/perfil', element: page(<Profile />) },
       { path: '/pelicula/:id', element: page(<MovieDetail />) },
       { path: '*', element: <Home /> },

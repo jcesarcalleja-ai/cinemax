@@ -25,7 +25,8 @@ import {
   type TrailerInfo,
 } from '../lib/tmdb'
 import { toggleFavorite, useIsFavorite } from '../store/favorites'
-import { marcarVista, useVistas } from '../store/gustos'
+import { haceTexto } from '../lib/filtros'
+import { marcarVista, useHistorial, useVistas } from '../store/gustos'
 import { formatTime, isResumable, useProgress } from '../store/progress'
 import { getStream, qualityName } from '../data/streams'
 
@@ -38,6 +39,7 @@ export default function MovieDetail() {
   const fav = useIsFavorite(movieId)
   const progress = useProgress(movieId)
   const yaVista = useVistas().has(movieId)
+  const visionado = useHistorial().find((x) => x.id === movieId)
   const [playing, setPlaying] = useState<TrailerInfo>()
   const [bdLoaded, setBdLoaded] = useState(false)
 
@@ -259,7 +261,11 @@ export default function MovieDetail() {
           className={`pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-md py-2.5 font-semibold transition-colors ${yaVista ? 'bg-green-700' : 'bg-surface-2'}`}
         >
           <CheckIcon width={20} height={20} /> {yaVista ? 'Vista' : 'Ya la he visto'}
-          {yaVista && <span className="text-xs font-normal text-white/80">· toca si no la has visto</span>}
+          {yaVista && (
+            <span className="text-xs font-normal text-white/80">
+              {visionado?.ult ? `${haceTexto(visionado.ult)}${(visionado.veces ?? 1) > 1 ? ` · ${visionado.veces} veces` : ''}` : '· toca si no la has visto'}
+            </span>
+          )}
         </button>
 
         {/* Sinopsis */}

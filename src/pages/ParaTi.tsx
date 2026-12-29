@@ -1,37 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { BotonVista } from '../components/BotonVista'
 import { Fila } from '../components/Fila'
 import { MovieRow } from '../components/MovieRow'
-import { Poster } from '../components/Poster'
-import { GENRES } from '../lib/genres'
-import { runtimeText, year } from '../lib/tmdb'
-import { usePerfil, useVistas, vistasAhora, type Plataforma, type Recomendada } from '../store/gustos'
+import { Rejilla } from '../components/Rejilla'
+import { Selector } from '../components/Selector'
+import { DURACIONES, generosDe, NOTAS, pasa, plataformasDe } from '../lib/filtros'
+import { usePerfil, useVistas, vistasAhora } from '../store/gustos'
 
-const PLATAFORMAS: [Plataforma, string][] = [
-  ['netflix', 'Netflix'],
-  ['prime', 'Prime Video'],
-  ['disney', 'Disney+'],
-  ['hbo', 'HBO Max'],
-  ['gratis', 'Gratis'],
-]
-const TANDA = 60
-/** Cuántos carteles se habían cargado con cada combinación de filtros, para volver al mismo punto */
-const cargadas = new Map<string, number>()
 const FILTROS = ['genero', 'nota', 'anio', 'en', 'dura', 'orden'] as const
 type Filtro = (typeof FILTROS)[number]
-
-/** ¿Pasa la película los filtros elegidos? */
-function pasa(m: Recomendada, f: Record<Filtro, string>) {
-  const a = Number(year(m.release_date))
-  return (
-    (!f.genero || !!m.genre_ids?.includes(Number(f.genero))) &&
-    (!f.nota || m.vote_average >= Number(f.nota)) &&
-    (!f.anio || (a >= Number(f.anio) && a < Number(f.anio) + 10)) &&
-    (!f.en || !!m.en?.includes(f.en as Plataforma)) &&
-    (!f.dura || (!!m.min && (f.dura === 'corta' ? m.min < 100 : f.dura === 'media' ? m.min >= 100 && m.min <= 130 : m.min > 130)))
-  )
-}
 
 export default function ParaTi() {
   const perfil = usePerfil()
@@ -48,32 +25,11 @@ export default function ParaTi() {
     const filas = (perfil?.filas ?? []).filter((x) => x.id !== 'repetidas').flatMap((x) => x.pelis)
     return filas.filter((m, i) => filas.findIndex((x) => x.id === m.id) === i)
   }, [perfil])
-  const generos = useMemo(() => GENRES.filter((g) => todas.some((m) => m.genre_ids?.includes(g.id))), [todas])
+  const generos = useMemo(() => generosDe(todas), [todas])
 
   const lista = todas.filter((m) => !ocultas.has(m.id) && pasa(m, f))
   if (f.orden === 'nota') lista.sort((a, b) => b.vote_average - a.vote_average)
   if (f.orden === 'nuevas') lista.sort((a, b) => b.release_date.localeCompare(a.release_date))
-
-  // Pueden salir cientos: se van dibujando según bajas
-  const clave = params.toString()
-  const [vistasHasta, setVistasHasta] = useState({ clave, n: cargadas.get(clave) ?? TANDA })
-  const n = vistasHasta.clave === clave ? vistasHasta.n : TANDA
-  const final = useRef<HTMLDivElement>(null)
-  const quedan = lista.length > n
-  useEffect(() => {
-    const el = final.current
-    if (!el || !quedan) return
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return
-        cargadas.set(clave, n + TANDA)
-        setVistasHasta({ clave, n: n + TANDA })
-      },
-      { rootMargin: '900px' },
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [clave, n, quedan])
 
   const poner = (k: Filtro, v: string) => {
     const next = new URLSearchParams(params)
@@ -82,20 +38,7 @@ export default function ParaTi() {
     setParams(next, { replace: true })
   }
   const selector = (k: Filtro, nombre: string, opciones: [string, string][]) => (
-    <select
-      key={k}
-      aria-label={nombre}
-      value={f[k]}
-      onChange={(e) => poner(k, e.target.value)}
-      className={`shrink-0 appearance-none rounded-full border px-3.5 py-1.5 text-sm font-medium text-white ${f[k] ? 'border-brand bg-brand' : 'border-line bg-surface'}`}
-    >
-      <option value="">{nombre} ▾</option>
-      {opciones.map(([v, t]) => (
-        <option key={v} value={v}>
-          {t}
-        </option>
-      ))}
-    </select>
+    <Selector nombre={nombre} valor={f[k]} opciones={opciones} onChange={(v) => poner(k, v)} />
   )
 
   return (
@@ -132,12 +75,11 @@ export default function ParaTi() {
                 ✕ Quitar filtros
               </button>
             )}
-            {selector('genero', 'Género', generos.map((g) => [String(g.id), g.name]))}
-            {selector('nota', 'Nota', [['8', '8 o más'], ['7.5', '7,5 o más'], ['7', '7 o más'], ['6.5', '6,5 o más'], ['6', '6 o más']])}
-            {selector('en', 'Plataforma', PLATAFORMAS.filter(([k]) => todas.some((m) => m.en?.includes(k))))}
+            {selector('genero', 'Género', generos)}
+            {selector('nota', 'Nota', NOTAS)}
+            {selector('en', 'Plataforma', plataformasDe(todas))}
             {selector('anio', 'Año', [['2020', '2020 en adelante'], ['2010', '2010 – 2019'], ['2000', '2000 – 2009']])}
-            {todas.some((m) => m.min) &&
-              selector('dura', 'Duración', [['corta', 'Menos de 1 h 40'], ['media', 'De 1 h 40 a 2 h 10'], ['larga', 'Más de 2 h 10']])}
+            {selector('dura', 'Duración', DURACIONES)}
             {selector('orden', 'Ordenar', [['nota', 'Mejor nota'], ['nuevas', 'Más nuevas']])}
           </Fila>
         </div>
@@ -156,22 +98,7 @@ export default function ParaTi() {
               Prueba a quitar algún filtro.
             </p>
           )}
-          <div className="grid grid-cols-3 gap-x-2 gap-y-4">
-            {lista.slice(0, n).map((m) => (
-              <Link key={m.id} to={`/pelicula/${m.id}`} className="pressable">
-                <div className="relative">
-                  <Poster path={m.poster_path} title={m.title} sizes="(max-width: 640px) 32vw, 210px" />
-                  <BotonVista id={m.id} title={m.title} />
-                </div>
-                <p className="mt-1.5 line-clamp-1 text-xs font-medium">{m.title}</p>
-                <p className="text-[11px] text-muted">
-                  <span className="font-semibold text-gold">★ {m.vote_average.toFixed(1).replace('.', ',')}</span> · {year(m.release_date)}
-                </p>
-                {m.min ? <p className="text-[11px] text-muted">{runtimeText(m.min)}</p> : null}
-              </Link>
-            ))}
-          </div>
-          <div ref={final} className="h-4" />
+          <Rejilla clave={`parati?${params}`} lista={lista} />
         </div>
       )}
 

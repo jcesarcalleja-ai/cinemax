@@ -1,15 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useOnline } from '../hooks/useAsync'
 import { useRecordarPagina } from '../hooks/usePosicion'
-import { HeartIcon, HomeIcon, SearchIcon, ShieldIcon, UserIcon, WifiOffIcon } from './Icons'
+import { HeartIcon, HistoryIcon, HomeIcon, SearchIcon, SparkIcon, UserIcon, WifiOffIcon } from './Icons'
 
 const TABS = [
   { to: '/', label: 'Inicio', Icon: HomeIcon },
+  { to: '/para-ti', label: 'Para ti', Icon: SparkIcon },
+  { to: '/vistas', label: 'Ya vistas', Icon: HistoryIcon },
+  { to: '/favoritos', label: 'Mi lista', Icon: HeartIcon },
   { to: '/buscar', label: 'Buscar', Icon: SearchIcon },
-  { to: '/marvel', label: 'Marvel', Icon: ShieldIcon },
-  { to: '/favoritos', label: 'Favoritos', Icon: HeartIcon },
-  { to: '/perfil', label: 'Perfil', Icon: UserIcon },
 ]
 
 export function Layout() {
@@ -84,6 +84,11 @@ export function TopBar({ title, children }: { title?: string; children?: ReactNo
       <div className="mx-auto flex h-14 max-w-[640px] items-center justify-between px-4">
         {title ? <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1> : <Logo />}
         {children}
+        {!title && (
+          <Link to="/perfil" aria-label="Perfil" className="pressable -mr-2 flex h-11 w-11 items-center justify-center">
+            <UserIcon width={26} height={26} />
+          </Link>
+        )}
       </div>
     </header>
   )

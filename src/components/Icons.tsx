@@ -45,6 +45,17 @@ export const UserIcon = ({ filled, ...p }: P) => (
     <path d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6" fill={filled ? 'currentColor' : 'none'} />
   </svg>
 )
+export const SparkIcon = ({ filled, ...p }: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3l2.2 6.3L20.5 12l-6.3 2.7L12 21l-2.2-6.3L3.5 12l6.3-2.7z" fill={filled ? 'currentColor' : 'none'} />
+  </svg>
+)
+export const HistoryIcon = ({ filled, ...p }: P) => (
+  <svg {...base(p)}>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5" />
+    <path d="M12 8v4.5l3 2" strokeWidth={filled ? 3 : 2} />
+  </svg>
+)
 export const PlayIcon = (p: P) => (
   <svg {...base(p)} fill="currentColor" stroke="none">
     <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" />

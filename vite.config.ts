@@ -25,7 +25,7 @@ export default defineConfig(({ command, mode }) => {
           id: base,
           name: 'CINEMAX',
           short_name: 'CINEMAX',
-          description: 'Tu catálogo de cine: Marvel, estrenos, populares y mucho más.',
+          description: '¿Qué peli me veo? Recomendaciones para ti y las que viste hace tiempo.',
           lang: 'es',
           start_url: base,
           scope: base,

@@ -167,7 +167,7 @@ fila('prime', 'Para ti, en Prime Video', `Incluidas en Prime Video España a ${d
 const enLista = new Map(lista.map((c) => [c.id, c]))
 filas.push({ id: 'sagas', titulo: 'Te faltan de tus sagas', sub: 'No me consta que las hayas visto', pelis: sagas.map((s) => enLista.get(s.faltan[0].id)).filter(Boolean).slice(0, 40).map((c) => mini(c.d)) })
 const repetidas = pelis.filter((p) => p.fechas.length > 1 && datos.has(p.id)).sort((a, b) => b.fechas.length - a.fechas.length || b.fecha.localeCompare(a.fecha))
-filas.push({
+const filaRepetidas = ({
   id: 'repetidas', titulo: `Las has visto más de una vez · ${repetidas.length}`, sub: 'Según las fechas de Netflix y Prime Video',
   pelis: repetidas.map((p) => ({ ...mini(datos.get(p.id)), motivo: `${p.fechas.length} veces · ${[...new Set(p.fechas.map((x) => x.slice(0, 4)))].join(', ')}` })),
 })
@@ -207,13 +207,55 @@ const todas = [...lista].sort((a, b) => b.score - a.score).filter((c) => c.nota 
   const { backdrop_path: _, ...m } = mini(c.d, porque(c))
   return { ...m, min: c.d.runtime, en: [...Object.keys(PLATAFORMAS).filter((p) => en(c, p)), ...(gratis(c) ? ['gratis'] : [])] }
 })
-const perfil = { v: 1, creado: HOY, vistas: [...visto], filas: filas.filter((x) => x.pelis.length >= 5), todas }
+/* ---------- Lo que ya has visto, para volver a verlo ---------- */
+const historial = pelis.filter((p) => datos.get(p.id)?.poster_path).map((p) => {
+  const d = datos.get(p.id)
+  const { backdrop_path: _, ...m } = mini(d)
+  const donde = [...Object.keys(PLATAFORMAS).filter((x) => en({ d }, x)), ...(gratis({ d }) ? ['gratis'] : [])]
+  // n: nota corregida, para que un 10 con cuatro votos no gane a nadie
+  const n = Math.round(((d.vote_average * d.vote_count + 6.2 * 400) / (d.vote_count + 400)) * 100) / 100
+  return { ...m, n, min: d.runtime, en: donde, ...(p.fecha !== sinFecha && { ult: p.fecha, veces: p.fechas.length }) }
+})
+const filasVistas = []
+const anios = (m) => (Date.parse(HOY) - Date.parse(m.ult)) / 31557600000
+const dado = (id) => {
+  let h = 2166136261
+  for (const ch of `${id}${HOY}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967295
+}
+const viejas = historial.filter((m) => m.ult && anios(m) >= 3 && anio(m) >= desde)
+  // Buenas, vistas hace tiempo y, si ya las repetiste, mejor; con un punto de azar para que cambien cada día
+  .map((m) => [m.n + Math.min(anios(m), 8) * 0.25 + (m.veces - 1) * 0.6 + dado(m.id) * 1.5, m])
+  .sort((a, b) => b[0] - a[0]).map(([, m]) => m)
+const puestas = new Set()
+const vista = (id, titulo, sub, cumple, max, repetir) => {
+  const sagas = new Set() // una por saga en cada fila
+  const x = viejas.filter((m) => {
+    const s = datos.get(m.id).belongs_to_collection?.id
+    if (!cumple(m) || (!repetir && puestas.has(m.id)) || (s && sagas.has(s))) return false
+    if (s) sagas.add(s)
+    return true
+  }).slice(0, max)
+  x.forEach((m) => puestas.add(m.id))
+  if (x.length < 5) return
+  filasVistas.push({ id, titulo, sub, pelis: x.map((m) => ({ ...m, motivo: `Vista hace ${Math.floor(anios(m))} años${m.veces > 1 ? ` · ${m.veces} veces` : ''}` })) })
+}
+const de = (m, ...ids) => ids.some((i) => m.genre_ids.includes(i))
+vista('volver', 'Para volver a ver', 'Las viste hace tiempo y merecen otra vez', (m) => m.n >= 6.8, 30)
+vista('volver-plataformas', 'Vuelve a verlas en Netflix o Prime', `Ya las viste y están incluidas a ${dia}`, (m) => m.en.includes('netflix') || m.en.includes('prime'), 30, true)
+vista('volver-reir', 'Para volver a reírte', undefined, (m) => de(m, 35) && !de(m, 16), 25)
+vista('volver-accion', 'Acción que viste hace años', undefined, (m) => de(m, 28), 30)
+vista('volver-tension', 'Suspense que ya casi no recuerdas', undefined, (m) => de(m, 53, 9648), 25)
+vista('volver-fantasia', 'Otros mundos, otra vez', undefined, (m) => de(m, 878, 14), 25)
+vista('volver-mucho', 'Vistas hace más de 7 años', undefined, (m) => anios(m) >= 7, 30, true)
+filasVistas.push(filaRepetidas)
+const perfil = { v: 1, creado: HOY, historial, filasVistas, vistas: [...visto], filas: filas.filter((x) => x.pelis.length >= 5), todas }
 const texto = JSON.stringify(perfil)
 console.log(`Vistas: ${visto.size} · candidatas: ${lista.length} · para filtrar: ${todas.length} · filas: ${perfil.filas.length} · ${Math.round(texto.length / 1024)} KB · consultas fallidas: ${fallos}`)
 if (fallos > 50) throw new Error('Demasiadas consultas fallidas: no se publica')
 if (VER) {
   console.log(Object.fromEntries([...Object.keys(PLATAFORMAS), 'gratis'].map((p) => [p, todas.filter((t) => t.en.includes(p)).length])))
-  for (const x of perfil.filas) console.log(`\n## ${x.titulo} (${x.pelis.length})\n${x.pelis.slice(0, 14).map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}`).join(' | ')}`)
+  for (const x of [...perfil.filasVistas, ...perfil.filas]) console.log(`\n## ${x.titulo} (${x.pelis.length})\n${x.pelis.slice(0, 12).map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}${x.id.startsWith('volver') ? ` [${p.motivo}]` : ''}`).join(' | ')}`)
   writeFileSync('privado/perfil.json', texto)
 }
 if (process.argv.includes('--sin-publicar')) process.exit(0)
