@@ -68,6 +68,9 @@ node scripts/recomendar.mjs     # calcula las filas
 node scripts/subir-perfil.mjs   # las publica; el iPhone las recoge solo (como mucho, en un día)
 ```
 
+Las películas marcadas en la app con «Ya la he visto» se guardan en KV (`/marcas` del Worker) y `recomendar.mjs` las tiene en
+cuenta. Para hacer pruebas, usar un código inventado con una copia del perfil, nunca el real.
+
 ## Clave de TMDB (no está en la web)
 
 La web no lleva ninguna clave. Pide los datos a `https://cinemax-api.cinemax-pwa.workers.dev` (carpeta `worker/`,

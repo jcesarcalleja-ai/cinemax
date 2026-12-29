@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Fila } from '../components/Fila'
 import { Hero } from '../components/Hero'
@@ -10,7 +10,7 @@ import { useAsync } from '../hooks/useAsync'
 import { api } from '../lib/tmdb'
 import type { Movie } from '../lib/types'
 import { useFavorites } from '../store/favorites'
-import { usePerfil } from '../store/gustos'
+import { usePerfil, vistasAhora } from '../store/gustos'
 import { useContinueWatching } from '../store/progress'
 
 const GENRE_ROWS = [
@@ -30,7 +30,9 @@ export default function Home() {
   const seed = favorites[0]
   // Recomendaciones según el historial de Netflix y Prime (si se han activado en Perfil)
   const perfil = usePerfil()
+  const [yaVistas] = useState(vistasAhora) // las que marques como vistas dejan de recomendarse
   const [elegidas, ...otras] = (perfil?.filas ?? []).filter((f) => ['top', 'netflix', 'prime', 'sagas'].includes(f.id))
+    .map((f) => ({ ...f, pelis: f.pelis.filter((m) => !yaVistas.has(m.id)) }))
 
   const trending = useAsync(api.trending, [])
   const popular = useAsync(api.popular, [])

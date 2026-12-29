@@ -25,7 +25,7 @@ import {
   type TrailerInfo,
 } from '../lib/tmdb'
 import { toggleFavorite, useIsFavorite } from '../store/favorites'
-import { useVistas } from '../store/gustos'
+import { marcarVista, useVistas } from '../store/gustos'
 import { formatTime, isResumable, useProgress } from '../store/progress'
 import { getStream, qualityName } from '../data/streams'
 
@@ -153,7 +153,6 @@ export default function MovieDetail() {
             )}
             <span>{year(m.release_date)}</span>
             {m.runtime ? <span>{runtimeText(m.runtime)}</span> : null}
-            {yaVista && <span className="font-semibold text-green-400">✓ Ya la has visto</span>}
           </div>
         </div>
       </div>
@@ -252,6 +251,16 @@ export default function MovieDetail() {
             <ShareIcon width={20} height={20} />
           </button>
         </div>
+
+        {/* Vista o no vista: lo marcado aquí manda sobre el historial y quita la película de las recomendaciones */}
+        <button
+          onClick={() => marcarVista(m.id, !yaVista)}
+          aria-pressed={yaVista}
+          className={`pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-md py-2.5 font-semibold transition-colors ${yaVista ? 'bg-green-700' : 'bg-surface-2'}`}
+        >
+          <CheckIcon width={20} height={20} /> {yaVista ? 'Vista' : 'Ya la he visto'}
+          {yaVista && <span className="text-xs font-normal text-white/80">· toca si no la has visto</span>}
+        </button>
 
         {/* Sinopsis */}
         {m.tagline && <p className="mt-5 text-[15px] font-semibold text-neutral-200 italic">«{m.tagline}»</p>}

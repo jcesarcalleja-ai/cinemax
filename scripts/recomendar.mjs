@@ -5,6 +5,19 @@ import { tmdb, pool } from './tmdb-local.mjs'
 
 const HOY = new Date().toISOString().slice(0, 10)
 const vistas = JSON.parse(readFileSync('privado/vistas.json', 'utf8')).filter((v) => v.id)
+// Marcadas en la app con el botón «Ya la he visto»: mandan sobre el historial
+const noVistas = new Set()
+{
+  const r = await fetch('https://cinemax-api.cinemax-pwa.workers.dev/marcas', { method: 'POST', body: JSON.stringify({ codigo: readFileSync('privado/codigo.txt', 'utf8').trim() }) })
+  if (!r.ok) throw new Error(`No se han podido leer las marcas de la app (${r.status})`)
+  const marcas = Object.entries(await r.json())
+  for (const [id, m] of marcas) {
+    if (!m.v) noVistas.add(Number(id))
+    if (!m.v) for (let i = vistas.length - 1; i >= 0; i--) if (vistas[i].tipo === 'peli' && vistas[i].id === Number(id)) vistas.splice(i, 1)
+    if (m.v && !vistas.some((v) => v.tipo === 'peli' && v.id === Number(id))) vistas.push({ id: Number(id), tipo: 'peli', fecha: new Date(Date.now() - 3 * 31557600000).toISOString().slice(0, 10), veces: 1 })
+  }
+  console.log(`Marcas de la app: ${marcas.length}`)
+}
 // Repetidas: fechas distintas entre Netflix, Prime y el registro completo de Prime (privado/prime-crudo.csv: t,k,d).
 // Dos fechas a menos de dos semanas cuentan como la misma vez (verla a ratos).
 const fechas = new Map()
@@ -25,7 +38,7 @@ for (const [id, fs] of fechas) {
 // Vistas fuera de Netflix y Prime (cine, Disney+…), dichas a mano: { "id de TMDB": "título" }. Sin fecha: peso medio.
 if (existsSync('privado/vistas-extra.json'))
   for (const id of Object.keys(JSON.parse(readFileSync('privado/vistas-extra.json', 'utf8'))))
-    vistas.push({ id: Number(id), tipo: 'peli', fecha: new Date(Date.now() - 3 * 31557600000).toISOString().slice(0, 10), veces: 1 })
+    if (!noVistas.has(Number(id))) vistas.push({ id: Number(id), tipo: 'peli', fecha: new Date(Date.now() - 3 * 31557600000).toISOString().slice(0, 10), veces: 1 })
 // Preferencias opcionales: { "desde": 2000 } no recomienda películas anteriores a ese año, y las de la década siguiente pesan algo menos
 const { desde = 0 } = existsSync('privado/preferencias.json') ? JSON.parse(readFileSync('privado/preferencias.json', 'utf8')) : {}
 const anio = (d) => Number(d.release_date?.slice(0, 4)) || 0

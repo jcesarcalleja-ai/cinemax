@@ -19,12 +19,47 @@ const cors = (origin) => ({
   Vary: 'Origin',
 })
 
+async function clave(codigo) {
+  if (!/^[A-Z0-9]{12}$/.test(codigo)) return null
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codigo))
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Películas marcadas a mano como vistas o no vistas: { id: { v: 1|0, t: cuándo } }.
+ * Recibe { codigo, marcas } y devuelve el conjunto unido; si dos dispositivos difieren, gana la marca más reciente.
+ */
+async function marcas(req, env, headers) {
+  const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { ...headers, 'Cache-Control': 'no-store', 'Content-Type': 'application/json;charset=utf-8' } })
+  const texto = await req.text()
+  let cuerpo
+  try {
+    if (texto.length > 300000) throw 0
+    cuerpo = JSON.parse(texto)
+  } catch {
+    return json({ error: 'Petición no válida' }, 400)
+  }
+  const hash = await clave(String(cuerpo?.codigo ?? ''))
+  if (!hash || !(await env.PERFILES.get(hash))) return json({ error: 'Código incorrecto' }, 404)
+  const antes = (await env.PERFILES.get(`${hash}:marcas`)) ?? '{}'
+  const todas = JSON.parse(antes)
+  for (const [id, m] of Object.entries(cuerpo.marcas ?? {})) {
+    if (!/^\d{1,9}$/.test(id) || !Number.isFinite(m?.t)) continue
+    if (!todas[id] || m.t > todas[id].t) todas[id] = { v: m.v ? 1 : 0, t: m.t }
+  }
+  const ahora = JSON.stringify(todas)
+  try {
+    if (ahora !== antes) await env.PERFILES.put(`${hash}:marcas`, ahora)
+  } catch {
+    return json({ error: 'Inténtalo más tarde' }, 503)
+  }
+  return json(todas)
+}
+
 /** Recomendaciones personales: el código llega en el cuerpo y solo se busca su hash. Nunca se guarda en caché. */
 async function perfil(req, env, headers) {
-  const codigo = (await req.text()).slice(0, 40).trim()
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(codigo))
-  const hash = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('')
-  const datos = /^[A-Z0-9]{12}$/.test(codigo) ? await env.PERFILES.get(hash) : null
+  const hash = await clave((await req.text()).slice(0, 40).trim())
+  const datos = hash && (await env.PERFILES.get(hash))
   return new Response(datos ?? 'Código incorrecto', {
     status: datos ? 200 : 404,
     headers: { ...headers, 'Cache-Control': 'no-store', 'Content-Type': datos ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' },
@@ -36,6 +71,7 @@ export default {
     const origin = req.headers.get('Origin')
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) })
     if (req.method === 'POST' && new URL(req.url).pathname === '/perfil') return perfil(req, env, cors(origin))
+    if (req.method === 'POST' && new URL(req.url).pathname === '/marcas') return marcas(req, env, cors(origin))
     if (req.method !== 'GET') return new Response('Método no permitido', { status: 405, headers: cors(origin) })
 
     const url = new URL(req.url)

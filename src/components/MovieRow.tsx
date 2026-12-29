@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { isPlayable } from '../data/streams'
+import { BotonVista } from './BotonVista'
 import { useVistas } from '../store/gustos'
 import type { Movie } from '../lib/types'
 import { Fila } from './Fila'
@@ -23,10 +24,12 @@ interface Props {
   moreTo?: string
   /** Muestra el título y el año debajo de cada cartel */
   withYear?: boolean
+  /** Botón ✓ en cada cartel para marcarla como vista */
+  marcable?: boolean
 }
 
 /** Fila horizontal de carteles con desplazamiento suave e imán (scroll-snap). */
-export function MovieRow({ title, movies, loading, size = 'md', ranked, progress, linkTo, withYear, subtitle, moreTo }: Props) {
+export function MovieRow({ title, movies, loading, size = 'md', ranked, progress, linkTo, withYear, subtitle, moreTo, marcable }: Props) {
   const w = size === 'lg' ? 'w-[42vw] max-w-[200px]' : 'w-[30vw] max-w-[150px]'
   const sizes = size === 'lg' ? '(max-width: 480px) 42vw, 200px' : '(max-width: 480px) 30vw, 150px'
 
@@ -75,7 +78,8 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                       <PlayIcon width={9} height={9} /> VER
                     </span>
                   )}
-                  {vistas.has(m.id) && !progress && (
+                  {marcable && <BotonVista id={m.id} title={m.title} />}
+                  {vistas.has(m.id) && !progress && !marcable && (
                     <span className="absolute top-1.5 right-1.5 rounded bg-black/75 px-1 py-0.5 text-[9px] font-bold tracking-wide text-white shadow">
                       ✓ VISTA
                     </span>

@@ -1,11 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { BotonVista } from '../components/BotonVista'
 import { Fila } from '../components/Fila'
 import { MovieRow } from '../components/MovieRow'
 import { Poster } from '../components/Poster'
 import { GENRES } from '../lib/genres'
 import { runtimeText, year } from '../lib/tmdb'
-import { usePerfil, type Plataforma, type Recomendada } from '../store/gustos'
+import { usePerfil, useVistas, vistasAhora, type Plataforma, type Recomendada } from '../store/gustos'
 
 const PLATAFORMAS: [Plataforma, string][] = [
   ['netflix', 'Netflix'],
@@ -31,6 +32,9 @@ function pasa(m: Recomendada, f: Record<Filtro, string>) {
 
 export default function ParaTi() {
   const perfil = usePerfil()
+  const vistas = useVistas()
+  // Las vistas al entrar no se muestran. Las que marques ahora siguen a la vista (por si te equivocas) hasta que salgas.
+  const [ocultas] = useState(vistasAhora)
   // Los filtros viven en la dirección: al volver de una ficha siguen puestos
   const [params, setParams] = useSearchParams()
   const f = Object.fromEntries(FILTROS.map((k) => [k, params.get(k) ?? ''])) as Record<Filtro, string>
@@ -43,7 +47,7 @@ export default function ParaTi() {
   }, [perfil])
   const generos = useMemo(() => GENRES.filter((g) => todas.some((m) => m.genre_ids?.includes(g.id))), [todas])
 
-  const lista = todas.filter((m) => pasa(m, f))
+  const lista = todas.filter((m) => !ocultas.has(m.id) && pasa(m, f))
   if (f.orden === 'nota') lista.sort((a, b) => b.vote_average - a.vote_average)
   if (f.orden === 'nuevas') lista.sort((a, b) => b.release_date.localeCompare(a.release_date))
 
@@ -76,8 +80,8 @@ export default function ParaTi() {
         <h1 className="pt-6 text-2xl font-extrabold tracking-tight">Para ti</h1>
         {perfil ? (
           <p className="mt-1 text-xs text-muted">
-            A partir de {perfil.vistas.length} películas y las series que has visto en Netflix y Prime Video. Lo que ya
-            has visto no se recomienda.
+            A partir de {vistas.size} películas y las series que has visto en Netflix y Prime Video. Lo que ya
+            has visto no se recomienda: toca el ✓ de un cartel si ya la viste.
           </p>
         ) : (
           <p className="mt-2 text-sm text-neutral-300">
@@ -127,7 +131,10 @@ export default function ParaTi() {
           <div className="grid grid-cols-3 gap-x-2 gap-y-4">
             {lista.map((m) => (
               <Link key={m.id} to={`/pelicula/${m.id}`} className="pressable">
-                <Poster path={m.poster_path} title={m.title} sizes="(max-width: 640px) 32vw, 210px" />
+                <div className="relative">
+                  <Poster path={m.poster_path} title={m.title} sizes="(max-width: 640px) 32vw, 210px" />
+                  <BotonVista id={m.id} title={m.title} />
+                </div>
                 <p className="mt-1.5 line-clamp-1 text-xs font-medium">{m.title}</p>
                 <p className="text-[11px] text-muted">
                   <span className="font-semibold text-gold">★ {m.vote_average.toFixed(1).replace('.', ',')}</span> · {year(m.release_date)}
@@ -141,7 +148,14 @@ export default function ParaTi() {
 
       {!activo &&
         perfil?.filas.map((x) => (
-          <MovieRow key={x.id} title={x.titulo} subtitle={x.sub} movies={x.pelis} size={x.id === 'top' ? 'lg' : 'md'} />
+          <MovieRow
+            key={x.id}
+            title={x.titulo}
+            subtitle={x.sub}
+            movies={x.id === 'repetidas' ? x.pelis : x.pelis.filter((m) => !ocultas.has(m.id))}
+            size={x.id === 'top' ? 'lg' : 'md'}
+            marcable={x.id !== 'repetidas'}
+          />
         ))}
     </div>
   )
