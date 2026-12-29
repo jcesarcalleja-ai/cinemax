@@ -9,7 +9,9 @@ declare const __TMDB_API__: string
 const KEY = 'cinemax:gustos:v1'
 const UN_DIA = 24 * 60 * 60 * 1000
 
-export type Recomendada = Movie & { motivo?: string }
+export type Plataforma = 'netflix' | 'prime' | 'disney' | 'hbo' | 'gratis'
+/** min: duración; en: plataformas en España donde está incluida */
+export type Recomendada = Movie & { motivo?: string; min?: number; en?: Plataforma[] }
 export interface Fila {
   id: string
   titulo: string
@@ -20,6 +22,8 @@ interface Perfil {
   v: number
   creado: string
   vistas: number[]
+  /** Lista larga para filtrar, de más a menos afín */
+  todas?: Recomendada[]
   filas: Fila[]
 }
 interface Guardado {
@@ -77,4 +81,4 @@ export async function activarGustos(texto: string) {
 }
 
 // Una vez al día se comprueba si hay recomendaciones nuevas; si falla, se siguen usando las guardadas
-if (state && Date.now() - state.bajado > UN_DIA) activarGustos(state.codigo).catch(() => {})
+if (state && (Date.now() - state.bajado > UN_DIA || !state.perfil.todas)) activarGustos(state.codigo).catch(() => {})

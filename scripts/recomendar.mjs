@@ -170,10 +170,20 @@ if (repetidas.length) filas.splice(4, 0, {
   id: 'repetidas', titulo: `Las has visto más de una vez · ${repetidas.length}`, sub: 'Según las fechas de Netflix y Prime Video',
   pelis: repetidas.map(([id, f]) => ({ ...mini(datos.get(id)), motivo: `${f.length} veces · ${[...new Set(f.map((x) => x.slice(0, 4)))].join(', ')}` })),
 })
-const perfil = { v: 1, creado: HOY, vistas: [...visto], filas: filas.filter((f) => f.pelis.length >= 5) }
+// Lista larga para los filtros de «Para ti», de más a menos afín
+const PLATAFORMAS = { netflix: [8, 1796], prime: [9, 119, 2100], disney: [337], hbo: [384, 1899] }
+const todas = lista.filter((c) => c.score > 0).slice(0, 500).map((c) => {
+  const { backdrop_path: _, ...m } = mini(c.d, c.por.length ? `Porque viste ${c.por.join(' y ')}` : undefined)
+  const es = c.d['watch/providers']?.results?.ES
+  const en_ = Object.keys(PLATAFORMAS).filter((k) => en(c, ...PLATAFORMAS[k]))
+  if (es?.free?.length || es?.ads?.length) en_.push('gratis')
+  return { ...m, min: c.d.runtime, en: en_ }
+})
+const perfil = { v: 1, creado: HOY, todas, vistas: [...visto], filas: filas.filter((f) => f.pelis.length >= 5) }
 writeFileSync('privado/perfil.json', JSON.stringify(perfil))
 const nombres = (m, src) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([i]) => src.get(i)).join(', ')
 const kn = new Map([...datos.values(), ...tv].flatMap((d) => (d.keywords?.keywords ?? d.keywords?.results ?? []).map((x) => [x.id, x.name])))
 const gn = new Map([...datos.values()].flatMap((d) => d.genres.map((x) => [x.id, x.name])))
+console.log(`Lista larga: ${todas.length}`, Object.fromEntries([...Object.keys(PLATAFORMAS), 'gratis'].map((k) => [k, todas.filter((t) => t.en.includes(k)).length])))
 console.log('Géneros:', nombres(generos, gn), '\nTemas:', nombres(temas, kn), `\n${JSON.stringify(perfil).length} bytes, ${visto.size} vistas`)
 for (const f of perfil.filas) console.log(`\n## ${f.titulo} (${f.pelis.length})\n` + f.pelis.map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}${['top', 'repetidas'].includes(f.id) ? ` [${p.motivo}]` : ''}`).join(' | '))
