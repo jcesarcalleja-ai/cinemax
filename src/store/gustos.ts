@@ -7,7 +7,7 @@ import type { Movie } from '../lib/types'
  */
 declare const __TMDB_API__: string
 const KEY = 'cinemax:gustos:v1'
-const UN_DIA = 24 * 60 * 60 * 1000
+const CADA = 6 * 60 * 60 * 1000 // se recalculan solas cada madrugada; se mira si hay nuevas cada 6 horas
 
 export type Plataforma = 'netflix' | 'prime' | 'disney' | 'hbo' | 'gratis'
 /** min: duración; en: plataformas en España donde está incluida */
@@ -148,5 +148,11 @@ document.addEventListener('visibilitychange', () => {
 })
 sincronizar()
 
-// Una vez al día se comprueba si hay recomendaciones nuevas; si falla, se siguen usando las guardadas
-if (state && (Date.now() - state.bajado > UN_DIA || !state.perfil.todas)) activarGustos(state.codigo).catch(() => {})
+// Al abrir la app o volver a ella se buscan recomendaciones nuevas; si falla, se siguen usando las guardadas
+function actualizar() {
+  if (state && (Date.now() - state.bajado > CADA || !state.perfil.todas)) activarGustos(state.codigo).catch(() => {})
+}
+actualizar()
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') actualizar()
+})

@@ -31,7 +31,7 @@ export default function Home() {
   // Recomendaciones según el historial de Netflix y Prime (si se han activado en Perfil)
   const perfil = usePerfil()
   const [yaVistas] = useState(vistasAhora) // las que marques como vistas dejan de recomendarse
-  const [elegidas, ...otras] = (perfil?.filas ?? []).filter((f) => ['top', 'netflix', 'prime', 'sagas'].includes(f.id))
+  const [elegidas, ...otras] = (perfil?.filas ?? []).filter((f) => ['top', 'novedades', 'netflix', 'prime', 'sagas'].includes(f.id))
     .map((f) => ({ ...f, pelis: f.pelis.filter((m) => !yaVistas.has(m.id)) }))
 
   const trending = useAsync(api.trending, [])

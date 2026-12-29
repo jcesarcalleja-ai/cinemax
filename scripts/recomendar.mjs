@@ -1,202 +1,221 @@
-// Paso 2: calcula las recomendaciones a partir de privado/vistas.json y escribe privado/perfil.json.
-// Uso (en el PC): node scripts/recomendar.mjs
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmdb, pool } from './tmdb-local.mjs'
+// Calcula las recomendaciones de «Para ti» y las publica. Se ejecuta solo cada día (.github/workflows/recomendar.yml).
+// En el PC: node scripts/recomendar.mjs --ver   (muestra las filas; con --sin-publicar no las sube)
+// OJO: los registros de GitHub Actions son públicos. Sin --ver solo se escriben cantidades, nunca títulos.
+import { writeFileSync } from 'node:fs'
+import { API, admin, pide } from './admin.mjs'
 
+const VER = process.argv.includes('--ver')
 const HOY = new Date().toISOString().slice(0, 10)
-const vistas = JSON.parse(readFileSync('privado/vistas.json', 'utf8')).filter((v) => v.id)
-// Marcadas en la app con el botón «Ya la he visto»: mandan sobre el historial
-const noVistas = new Set()
-{
-  const r = await fetch('https://cinemax-api.cinemax-pwa.workers.dev/marcas', { method: 'POST', body: JSON.stringify({ codigo: readFileSync('privado/codigo.txt', 'utf8').trim() }) })
-  if (!r.ok) throw new Error(`No se han podido leer las marcas de la app (${r.status})`)
-  const marcas = Object.entries(await r.json())
-  for (const [id, m] of marcas) {
-    if (!m.v) noVistas.add(Number(id))
-    if (!m.v) for (let i = vistas.length - 1; i >= 0; i--) if (vistas[i].tipo === 'peli' && vistas[i].id === Number(id)) vistas.splice(i, 1)
-    if (m.v && !vistas.some((v) => v.tipo === 'peli' && v.id === Number(id))) vistas.push({ id: Number(id), tipo: 'peli', fecha: new Date(Date.now() - 3 * 31557600000).toISOString().slice(0, 10), veces: 1 })
-  }
-  console.log(`Marcas de la app: ${marcas.length}`)
-}
-// Repetidas: fechas distintas entre Netflix, Prime y el registro completo de Prime (privado/prime-crudo.csv: t,k,d).
-// Dos fechas a menos de dos semanas cuentan como la misma vez (verla a ratos).
-const fechas = new Map()
-const apunta = (id, f) => fechas.set(id, [...(fechas.get(id) ?? []), f])
-for (const v of vistas) if (v.tipo === 'peli') apunta(v.id, v.fecha)
-if (existsSync('privado/prime-crudo.csv')) {
-  const ids = new Map(vistas.filter((v) => v.fuente === 'prime' && v.tipo === 'peli').map((v) => [v.titulo, v.id]))
-  for (const l of readFileSync('privado/prime-crudo.csv', 'utf8').split(/\r?\n/)) {
-    const [t, , f] = [...l.matchAll(/"((?:[^"]|"")*)"/g)].map((m) => m[1].replace(/""/g, '"'))
-    if (ids.has(t)) apunta(ids.get(t), f)
+const hace = (dias) => new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10)
+
+let fallos = 0
+async function tmdb(ruta, params = {}) {
+  try {
+    const r = await pide(`${API}/3/${ruta}?${new URLSearchParams({ language: 'es-ES', ...params })}`)
+    return r.ok ? await r.json() : null
+  } catch {
+    fallos++
+    return null
   }
 }
-for (const [id, fs] of fechas) {
-  const veces = []
-  for (const f of [...new Set(fs)].sort()) if (!veces.length || Date.parse(f) - Date.parse(veces.at(-1)) > 14 * 864e5) veces.push(f)
-  fechas.set(id, veces)
+async function pool(items, fn, n = 16) {
+  const out = Array(items.length)
+  let i = 0
+  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k) } }))
+  return out
 }
-// Vistas fuera de Netflix y Prime (cine, Disney+…), dichas a mano: { "id de TMDB": "título" }. Sin fecha: peso medio.
-if (existsSync('privado/vistas-extra.json'))
-  for (const id of Object.keys(JSON.parse(readFileSync('privado/vistas-extra.json', 'utf8'))))
-    if (!noVistas.has(Number(id))) vistas.push({ id: Number(id), tipo: 'peli', fecha: new Date(Date.now() - 3 * 31557600000).toISOString().slice(0, 10), veces: 1 })
-// Preferencias opcionales: { "desde": 2000 } no recomienda películas anteriores a ese año, y las de la década siguiente pesan algo menos
-const { desde = 0 } = existsSync('privado/preferencias.json') ? JSON.parse(readFileSync('privado/preferencias.json', 'utf8')) : {}
+const full = (id) => tmdb(`movie/${id}`, { append_to_response: 'recommendations,keywords,watch/providers' })
+
+/* ---------- Lo que has visto ---------- */
+const { entrada, marcas } = await admin('leer')
+const desde = entrada.preferencias.desde ?? 0
 const anio = (d) => Number(d.release_date?.slice(0, 4)) || 0
-const junta = (tipo) => {
-  const m = new Map()
-  for (const v of vistas.filter((x) => x.tipo === tipo)) {
-    const e = m.get(v.id) ?? { id: v.id, fecha: v.fecha, veces: 0 }
-    e.veces += v.veces
-    if (v.fecha > e.fecha) e.fecha = v.fecha
-    m.set(v.id, e)
-  }
-  return [...m.values()]
-}
-const pelis = junta('peli'), series = junta('serie')
+const mapa = new Map(entrada.pelis.map((p) => [p.id, { ...p }]))
+const sinFecha = hace(3 * 365) // las marcadas a mano no dicen cuándo se vieron: peso medio
+const anade = (id) => mapa.has(id) || mapa.set(id, { id, fechas: [sinFecha] })
+entrada.extras.forEach(anade)
+for (const [id, m] of Object.entries(marcas)) m.v ? anade(Number(id)) : mapa.delete(Number(id)) // lo marcado en la app manda
+const pelis = [...mapa.values()].map((p) => ({ ...p, fecha: p.fechas.at(-1) }))
 const visto = new Set(pelis.map((p) => p.id))
-const antig = (f) => (Date.parse(HOY) - Date.parse(f)) / 31557600000
-const recencia = (f) => 0.3 + 0.7 * 0.5 ** (antig(f) / 2.5) // lo reciente cuenta más, lo antiguo nunca llega a cero
+const recencia = (f) => 0.3 + 0.7 * 0.5 ** ((Date.parse(HOY) - Date.parse(f)) / 31557600000 / 2.5) // lo reciente cuenta más
+const datos = new Map((await pool(pelis, (p) => full(p.id))).filter(Boolean).map((d) => [d.id, d]))
 
-const kw = (d) => (d.keywords?.keywords ?? d.keywords?.results ?? []).map((k) => k.id)
-const full = (id) => tmdb(`movie/${id}`, { language: 'es-ES', append_to_response: 'recommendations,keywords,watch/providers' })
-const sinError = (p) => p.catch((e) => (console.error(e.message), null))
-
-const datos = new Map((await pool(pelis, 12, (p) => sinError(full(p.id)))).filter(Boolean).map((d) => [d.id, d]))
-const tv = (await pool(series, 12, (s) => sinError(tmdb(`tv/${s.id}`, { language: 'es-ES', append_to_response: 'keywords' })))).filter(Boolean)
-
-// Gustos: temas (palabras clave) y géneros, ponderados. De las series cuenta cuántos episodios se han visto.
+/* ---------- Gustos: géneros y temas ---------- */
+const kw = (d) => (d.keywords?.keywords ?? []).map((k) => k.id)
 const temas = new Map(), generos = new Map()
 const suma = (m, k, n) => m.set(k, (m.get(k) ?? 0) + n)
 const TVG = { 10759: [28, 12], 10765: [878, 14], 10768: [10752], 80: [80], 35: [35], 18: [18], 9648: [9648], 16: [16] }
 for (const p of pelis) {
-  const d = datos.get(p.id); if (!d) continue
-  p.peso = recencia(p.fecha) * (1 + 0.5 * Math.min((fechas.get(p.id)?.length ?? 1) - 1, 2)) // repetirla es señal de que gustó
-  kw(d).forEach((k) => suma(temas, k, p.peso)); d.genres.forEach((g) => suma(generos, g.id, p.peso))
+  const d = datos.get(p.id)
+  if (!d) continue
+  p.peso = recencia(p.fecha) * (1 + 0.5 * Math.min(p.fechas.length - 1, 2)) // repetirla es señal de que gustó
+  kw(d).forEach((k) => suma(temas, k, p.peso))
+  d.genres.forEach((g) => suma(generos, g.id, p.peso))
 }
-for (const s of series) {
-  const d = tv.find((x) => x.id === s.id); if (!d) continue
-  const w = recencia(s.fecha) * Math.log2(1 + s.veces) / 2
-  kw(d).forEach((k) => suma(temas, k, w)); d.genres.forEach((g) => (TVG[g.id] ?? []).forEach((x) => suma(generos, x, w)))
+for (const s of entrada.series) {
+  const w = (recencia(s.fecha) * Math.log2(1 + s.veces)) / 2
+  s.temas.forEach((k) => suma(temas, k, w))
+  s.generos.forEach((g) => (TVG[g] ?? []).forEach((x) => suma(generos, x, w)))
 }
 
-// Candidatas: lo que TMDB recomienda a partir de cada película vista
+/* ---------- Candidatas ---------- */
 const cand = new Map()
-for (const p of pelis) {
-  const recs = datos.get(p.id)?.recommendations?.results ?? []
-  recs.forEach((r, i) => {
-    if (visto.has(r.id) || !r.poster_path || !r.release_date || r.release_date > HOY || r.vote_count < 300 || anio(r) < desde) return
-    const c = cand.get(r.id) ?? { id: r.id, puntos: 0, por: [] }
-    const pt = p.peso / (1 + i * 0.12)
-    c.puntos += pt; c.por.push([pt, p.id]); cand.set(r.id, c)
+const vale = (r, votos) => !visto.has(r.id) && r.poster_path && r.release_date && r.release_date <= HOY && r.vote_count >= votos && anio(r) >= desde
+const nueva = (id) => cand.get(id) ?? cand.set(id, { id, puntos: 0, por: [] }).get(id)
+// 1) Lo que se recomienda a partir de cada película vista
+for (const p of pelis)
+  (datos.get(p.id)?.recommendations?.results ?? []).forEach((r, i) => {
+    if (!vale(r, 150)) return
+    const c = nueva(r.id), pt = p.peso / (1 + i * 0.12)
+    c.puntos += pt
+    c.por.push([pt, p.id])
   })
-}
-const pre = [...cand.values()].sort((a, b) => b.puntos - a.puntos).slice(0, 700)
-// Sagas empezadas
+// 2) Estrenos recientes, lo popular de cada plataforma en España y lo mejor de tus géneros
+const PLATAFORMAS = { netflix: [8, 1796], prime: [9, 119, 2100], disney: [337], hbo: [384, 1899] }
+const busca = (n, votos, params) => Array.from({ length: n }, (_, i) => ({ votos, params: { sort_by: 'popularity.desc', include_adult: 'false', 'vote_count.gte': votos, 'primary_release_date.gte': `${desde || 1950}-01-01`, 'primary_release_date.lte': HOY, ...params, page: i + 1 } }))
+const top = [...generos].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([id]) => id)
+const listas = [
+  ...busca(12, 40, { 'primary_release_date.gte': hace(270) }),
+  ...Object.values(PLATAFORMAS).flatMap((p) => busca(12, 150, { watch_region: 'ES', with_watch_monetization_types: 'flatrate', with_watch_providers: p.join('|') })),
+  ...busca(6, 100, { watch_region: 'ES', with_watch_monetization_types: 'free|ads' }),
+  ...top.flatMap((id) => [...busca(8, 400, { with_genres: id }), ...busca(5, 1500, { with_genres: id, sort_by: 'vote_average.desc' })]),
+]
+for (const [i, r] of (await pool(listas, (l) => tmdb('discover/movie', l.params))).entries()) for (const m of r?.results ?? []) if (vale(m, listas[i].votos)) nueva(m.id)
+// 3) Lo que falta de las sagas empezadas
 const cols = new Map()
-for (const p of pelis) { const c = datos.get(p.id)?.belongs_to_collection; if (c) { const e = cols.get(c.id) ?? { id: c.id, peso: 0, n: 0 }; e.peso += p.peso; e.n++; cols.set(c.id, e) } }
-const sagas = (await pool([...cols.values()], 12, async (c) => ({ ...c, d: await sinError(tmdb(`collection/${c.id}`, { language: 'es-ES' })) })))
-  .filter((c) => c.d).map((c) => {
-    const ok = c.d.parts.filter((x) => anio(x) >= desde && x.release_date && x.release_date <= HOY && x.poster_path && x.vote_count >= 400)
-    return { ...c, faltan: ok.filter((x) => !visto.has(x.id)).sort((a, b) => a.release_date.localeCompare(b.release_date)), total: ok.length }
-  }).filter((c) => c.faltan.length && c.total > 1)
-  .sort((a, b) => b.peso * (b.n / b.total) - a.peso * (a.n / a.total))
-for (const s of sagas) for (const f of s.faltan) if (!pre.some((p) => p.id === f.id)) pre.push({ id: f.id, puntos: 0, por: [], soloSaga: true })
-
-for (const [i, d] of (await pool(pre, 12, (c) => sinError(full(c.id)))).entries()) pre[i].d = d
-// Si se recomienda una secuela de una saga sin empezar, mejor la primera (si es buena)
-await pool(pre, 12, async (c) => {
-  const col = c.d?.belongs_to_collection
-  if (!col || cols.has(col.id)) return
-  const partes = (await sinError(tmdb(`collection/${col.id}`, { language: 'es-ES' })))?.parts ?? []
-  const primera = partes.filter((x) => x.release_date && x.poster_path).sort((a, b) => a.release_date.localeCompare(b.release_date))[0]
-  if (!primera || primera.id === c.id || primera.vote_average < 6.5 || primera.vote_count < 300 || anio(primera) < desde) return
-  const d = await sinError(full(primera.id))
-  if (d) { c.id = d.id; c.d = d }
-})
-{
-  const unicas = new Map()
-  for (const c of pre) {
-    const e = unicas.get(c.id)
-    if (e) { e.puntos = Math.max(e.puntos, c.puntos); if (!e.por.length) e.por = c.por; e.soloSaga &&= c.soloSaga } else unicas.set(c.id, c)
-  }
-  pre.splice(0, pre.length, ...unicas.values())
+for (const p of pelis) {
+  const c = datos.get(p.id)?.belongs_to_collection
+  if (!c) continue
+  const e = cols.get(c.id) ?? { id: c.id, peso: 0, n: 0 }
+  e.peso += p.peso
+  e.n++
+  cols.set(c.id, e)
 }
+const sagas = (await pool([...cols.values()], async (c) => ({ ...c, d: await tmdb(`collection/${c.id}`) })))
+  .filter((c) => c.d)
+  .map((c) => {
+    const ok = c.d.parts.filter((x) => anio(x) >= desde && x.release_date && x.release_date <= HOY && x.poster_path && x.vote_count >= 300)
+    return { ...c, faltan: ok.filter((x) => !visto.has(x.id)).sort((a, b) => a.release_date.localeCompare(b.release_date)), total: ok.length }
+  })
+  .filter((c) => c.faltan.length && c.total > 1)
+  .sort((a, b) => b.peso * (b.n / b.total) - a.peso * (a.n / a.total))
+sagas.forEach((s) => s.faltan.forEach((f) => nueva(f.id)))
+
+const pre = [...cand.values()].sort((a, b) => b.puntos - a.puntos).slice(0, 4500)
+for (const [i, d] of (await pool(pre, (c) => full(c.id))).entries()) pre[i].d = d
+
+/* ---------- Puntuación ---------- */
 const max = (m) => Math.max(...m.values())
 const mt = max(temas), mg = max(generos)
-const lista = pre.filter((c) => c.d && c.d.runtime >= 60 && !c.d.adult)
+const lista = pre.filter((c) => c.d && c.d.runtime >= 60 && !c.d.adult && c.d.poster_path)
 for (const c of lista) {
   const ks = kw(c.d).map((k) => (temas.get(k) ?? 0) / mt).sort((a, b) => b - a).slice(0, 6)
   const gs = c.d.genres.map((g) => (generos.get(g.id) ?? 0) / mg)
-  const nota = (c.d.vote_average * c.d.vote_count + 6.4 * 800) / (c.d.vote_count + 800)
-  c.temas = ks.reduce((a, b) => a + b, 0) / 2
-  c.gen = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : 0
-  c.score = (Math.log2(1 + c.puntos * 2) + c.temas + c.gen) * Math.max(0.1, (nota - 5) / 2) * (desde && anio(c.d) < desde + 10 ? 0.75 : 1) // la nota evita recomendar lo malo
+  c.nota = (c.d.vote_average * c.d.vote_count + 6.4 * 800) / (c.d.vote_count + 800)
+  const gen = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : 0
+  const reciente = c.d.release_date >= hace(270) ? 1.15 : desde && anio(c.d) < desde + 10 ? 0.75 : 1
+  // La nota evita recomendar lo malo
+  c.score = (Math.log2(1 + c.puntos * 2) + ks.reduce((a, b) => a + b, 0) / 2 + gen) * Math.max(0.05, (c.nota - 5) / 2) * reciente
   c.por = c.por.sort((a, b) => b[0] - a[0]).slice(0, 2).map(([, id]) => datos.get(id).title)
+  // Las filas cambian un poco cada día: un empujón distinto para cada película y fecha
+  let h = 2166136261
+  for (const ch of `${c.id}${HOY}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  c.hoy = c.score * (0.8 + 0.4 * (((h ^ (h >>> 15)) >>> 0) / 4294967295))
 }
-lista.sort((a, b) => b.score - a.score)
+lista.sort((a, b) => b.hoy - a.hoy)
 
+/* ---------- Filas ---------- */
 const usadas = new Map()
-const coge = (arr, n, { repite = 1 } = {}) => {
-  const out = [], sagasFila = new Set()
+const coge = (arr, n, repite = 2) => {
+  const out = [], enFila = new Set()
   for (const c of arr) {
     const s = c.d.belongs_to_collection?.id
     if (out.length >= n) break
-    if ((usadas.get(c.id) ?? 0) >= repite || (s && sagasFila.has(s))) continue
-    if (s) sagasFila.add(s)
-    out.push(c); suma(usadas, c.id, 1)
+    if ((usadas.get(c.id) ?? 0) >= repite || (s && enFila.has(s))) continue
+    if (s) enFila.add(s)
+    out.push(c)
+    suma(usadas, c.id, 1)
   }
   return out
 }
-const mini = (d, motivo) => ({ id: d.id, title: d.title, poster_path: d.poster_path, backdrop_path: d.backdrop_path, release_date: d.release_date, vote_average: Math.round(d.vote_average * 10) / 10, genre_ids: (d.genres ?? []).map((g) => g.id), ...(motivo ? { motivo } : {}) })
-const fila = (id, titulo, sub, cs, conMotivo) => ({ id, titulo, sub, pelis: cs.map((c) => mini(c.d, conMotivo && c.por.length ? `Porque viste ${c.por.join(' y ')}` : undefined)) })
-const tieneSaga = (c) => c.d.belongs_to_collection && cols.has(c.d.belongs_to_collection.id)
-const nuevas = lista.filter((c) => !c.soloSaga && !tieneSaga(c)) // las sagas van en su propia fila
+const mini = (d, motivo) => ({ id: d.id, title: d.title, poster_path: d.poster_path, backdrop_path: d.backdrop_path, release_date: d.release_date, vote_average: Math.round(d.vote_average * 10) / 10, genre_ids: (d.genres ?? []).map((g) => g.id), ...(motivo && { motivo }) })
+const porque = (c) => (c.por.length ? `Porque viste ${c.por.join(' y ')}` : undefined)
+const filas = []
+const fila = (id, titulo, sub, cs, conMotivo) => filas.push({ id, titulo, sub, pelis: cs.map((c) => mini(c.d, conMotivo && porque(c))) })
 const g = (c, ...ids) => c.d.genres.some((x) => ids.includes(x.id))
 const k = (c, re) => (c.d.keywords?.keywords ?? []).some((x) => re.test(x.name))
-const en = (c, ...ids) => (c.d['watch/providers']?.results?.ES?.flatrate ?? []).some((p) => ids.includes(p.provider_id))
-
-const filas = []
-filas.push(fila('top', 'Elegidas para ti', 'Según lo que has visto en Netflix y Prime Video', coge(nuevas, 24), true))
+const es = (c) => c.d['watch/providers']?.results?.ES
+const en = (c, p) => (es(c)?.flatrate ?? []).some((x) => PLATAFORMAS[p].includes(x.provider_id))
+const gratis = (c) => !!(es(c)?.free?.length || es(c)?.ads?.length)
+// Las sagas empezadas van en su propia fila; de una saga sin empezar, se propone la primera que haya en la lista
+const primeras = new Map()
+for (const c of lista) {
+  const s = c.d.belongs_to_collection?.id
+  if (s && !cols.has(s) && c.nota >= 6.3 && (!primeras.has(s) || c.d.release_date < primeras.get(s).d.release_date)) primeras.set(s, c)
+}
+const buenas = lista.filter((c) => {
+  const s = c.d.belongs_to_collection?.id
+  return c.nota >= 5.8 && (!s || (!cols.has(s) && (!primeras.has(s) || primeras.get(s) === c)))
+})
+const f = (fn) => buenas.filter(fn)
 const dia = new Date(HOY + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })
-filas.push(fila('netflix', 'Para ti, en Netflix', `Incluidas en Netflix España a ${dia}`, coge(nuevas.filter((c) => en(c, 8, 1796)), 18, { repite: 2 }), true))
-filas.push(fila('prime', 'Para ti, en Prime Video', `Incluidas en Prime Video España a ${dia}`, coge(nuevas.filter((c) => en(c, 9, 119, 2100)), 18, { repite: 2 }), true))
-filas.push({ id: 'sagas', titulo: 'Te faltan de tus sagas', sub: 'No me consta que las hayas visto', pelis: sagas.map((s) => s.faltan[0]).filter((f) => lista.some((c) => c.id === f.id)).slice(0, 24).map((f) => mini(lista.find((c) => c.id === f.id).d)) })
-filas.push(fila('militar', 'Operaciones especiales y guerra', undefined, coge(nuevas.filter((c) => (g(c, 10752) || k(c, /^(special forces|navy seal.*|sniper|mercenary|u\.s\. (army|marine|navy).*|black ops|hostage rescue|cia|commando|elite unit)$/i) && g(c, 28)) && !g(c, 878, 14, 16, 35)), 18, { repite: 2 })))
-filas.push(fila('crimen', 'Crímenes, mentes y detectives', undefined, coge(nuevas.filter((c) => g(c, 80, 9648) && g(c, 53, 18) && !g(c, 35, 16, 878, 14)), 18, { repite: 2 })))
-filas.push(fila('comedia', 'Comedias para reírte', undefined, coge(nuevas.filter((c) => g(c, 35) && !g(c, 16, 10751, 28, 53, 80, 18, 878, 14, 27, 99)), 18, { repite: 2 })))
-filas.push(fila('scifi', 'Fin del mundo y otros mundos', undefined, coge(nuevas.filter((c) => g(c, 878) && !g(c, 16, 10751)), 18, { repite: 2 })))
-// «Porque viste…»: de lo último que has visto, títulos con buenas recomendaciones y géneros distintos entre sí
-const vistosGen = new Set()
+
+fila('top', 'Elegidas para ti', 'Según lo que has visto. Cambian cada día.', coge(f((c) => c.por.length && c.nota >= 6.6), 40, 1), true)
+fila('novedades', 'Novedades para ti', 'Estrenadas en los últimos meses', coge(lista.filter((c) => c.d.release_date >= hace(270) && c.nota >= 6.2), 40))
+fila('netflix', 'Para ti, en Netflix', `Incluidas en Netflix España a ${dia}`, coge(f((c) => en(c, 'netflix')), 40), true)
+fila('prime', 'Para ti, en Prime Video', `Incluidas en Prime Video España a ${dia}`, coge(f((c) => en(c, 'prime')), 40), true)
+const enLista = new Map(lista.map((c) => [c.id, c]))
+filas.push({ id: 'sagas', titulo: 'Te faltan de tus sagas', sub: 'No me consta que las hayas visto', pelis: sagas.map((s) => enLista.get(s.faltan[0].id)).filter(Boolean).slice(0, 40).map((c) => mini(c.d)) })
+const repetidas = pelis.filter((p) => p.fechas.length > 1 && datos.has(p.id)).sort((a, b) => b.fechas.length - a.fechas.length || b.fecha.localeCompare(a.fecha))
+filas.push({
+  id: 'repetidas', titulo: `Las has visto más de una vez · ${repetidas.length}`, sub: 'Según las fechas de Netflix y Prime Video',
+  pelis: repetidas.map((p) => ({ ...mini(datos.get(p.id)), motivo: `${p.fechas.length} veces · ${[...new Set(p.fechas.map((x) => x.slice(0, 4)))].join(', ')}` })),
+})
+fila('militar', 'Operaciones especiales y guerra', undefined, coge(f((c) => (g(c, 10752) || (k(c, /^(special forces|navy seal.*|sniper|mercenary|u\.s\. (army|marine|navy).*|black ops|hostage rescue|cia|commando|elite unit)$/i) && g(c, 28))) && !g(c, 878, 14, 16, 35)), 30))
+fila('crimen', 'Crímenes, mentes y detectives', undefined, coge(f((c) => g(c, 80, 9648) && g(c, 53, 18) && !g(c, 35, 16, 878, 14)), 30))
+fila('atracos', 'Atracos, robos y estafas', undefined, coge(f((c) => k(c, /heist|bank robbery|robbery|con artist|con man|thief/i) && !g(c, 16)), 30))
+fila('heroes', 'Superhéroes', undefined, coge(f((c) => k(c, /superhero|based on comic/i) && !g(c, 16)), 30))
+fila('scifi', 'Fin del mundo y otros mundos', undefined, coge(f((c) => g(c, 878) && !g(c, 16, 10751) && !k(c, /superhero/i)), 30))
+fila('comedia', 'Comedias para reírte', undefined, coge(f((c) => g(c, 35) && !g(c, 16, 10751, 18, 878, 14, 27, 99)), 30))
+fila('hechos', 'Basadas en hechos reales', undefined, coge(f((c) => k(c, /based on (a )?true (story|events)|biography/i) && !g(c, 99)), 30))
+fila('terror', 'Terror para pasar miedo', undefined, coge(f((c) => g(c, 27)), 30))
+fila('romance', 'Románticas', undefined, coge(f((c) => g(c, 10749) && !g(c, 16, 27, 80)), 30))
+fila('fantasia', 'Aventuras y fantasía', undefined, coge(f((c) => g(c, 12, 14) && !g(c, 16, 878, 27, 10749)), 30))
+fila('animacion', 'Animación', undefined, coge(f((c) => g(c, 16)), 30))
+fila('joyas', 'Joyas poco conocidas', 'Muy buena nota y poca gente las ha visto', coge(f((c) => c.d.vote_count < 1500 && c.d.vote_count >= 200 && c.d.vote_average >= 7.2 && !g(c, 16, 99, 10402)), 30))
+fila('cortas', 'Para un rato: menos de 1 h 35', undefined, coge(f((c) => c.d.runtime < 95 && !g(c, 16)), 30))
+fila('disney', 'Para ti, en Disney+', `Incluidas en Disney+ España a ${dia}`, coge(f((c) => en(c, 'disney')), 30))
+fila('hbo', 'Para ti, en HBO Max', `Incluidas en HBO Max España a ${dia}`, coge(f((c) => en(c, 'hbo')), 30))
+fila('gratis', 'Para ti, gratis', `Gratis y legal en España a ${dia}, a veces con anuncios`, coge(f(gratis), 30))
+// «Porque viste…»: de lo último que has visto, sin repetir género principal
+const vistosGen = new Map()
 let n = 0
 for (const p of [...pelis].sort((a, b) => b.fecha.localeCompare(a.fecha))) {
-  const d = datos.get(p.id); if (!d || n >= 4 || d.vote_average < 6.5) continue
-  const key = d.genres[0]?.id; if (vistosGen.has(key)) continue
-  const ids = new Set(d.recommendations.results.map((r) => r.id))
-  const cs = nuevas.filter((c) => ids.has(c.id) && (usadas.get(c.id) ?? 0) < 2)
+  const d = datos.get(p.id)
+  if (n >= 8) break
+  if (!d || d.vote_average < 6.5 || (vistosGen.get(d.genres[0]?.id) ?? 0) >= 2) continue
+  const ids = new Set((d.recommendations?.results ?? []).map((r) => r.id))
+  const cs = buenas.filter((c) => ids.has(c.id) && (usadas.get(c.id) ?? 0) < 3)
   if (cs.length < 7) continue
-  vistosGen.add(key); n++
-  filas.push(fila(`por-${d.id}`, `Porque viste «${d.title}»`, undefined, coge(cs, 14, { repite: 2 })))
+  suma(vistosGen, d.genres[0]?.id, 1)
+  n++
+  fila(`por-${d.id}`, `Porque viste «${d.title}»`, undefined, coge(cs, 20, 3))
 }
-const repetidas = [...fechas].filter(([id, f]) => f.length > 1 && datos.has(id))
-  .sort((a, b) => b[1].length - a[1].length || b[1].at(-1).localeCompare(a[1].at(-1)))
-if (repetidas.length) filas.splice(4, 0, {
-  id: 'repetidas', titulo: `Las has visto más de una vez · ${repetidas.length}`, sub: 'Según las fechas de Netflix y Prime Video',
-  pelis: repetidas.map(([id, f]) => ({ ...mini(datos.get(id)), motivo: `${f.length} veces · ${[...new Set(f.map((x) => x.slice(0, 4)))].join(', ')}` })),
+
+/* ---------- Lista larga para los filtros, de más a menos afín ---------- */
+const todas = [...lista].sort((a, b) => b.score - a.score).filter((c) => c.nota >= 5.5).slice(0, 2500).map((c) => {
+  const { backdrop_path: _, ...m } = mini(c.d, porque(c))
+  return { ...m, min: c.d.runtime, en: [...Object.keys(PLATAFORMAS).filter((p) => en(c, p)), ...(gratis(c) ? ['gratis'] : [])] }
 })
-// Lista larga para los filtros de «Para ti», de más a menos afín
-const PLATAFORMAS = { netflix: [8, 1796], prime: [9, 119, 2100], disney: [337], hbo: [384, 1899] }
-const todas = lista.filter((c) => c.score > 0).slice(0, 500).map((c) => {
-  const { backdrop_path: _, ...m } = mini(c.d, c.por.length ? `Porque viste ${c.por.join(' y ')}` : undefined)
-  const es = c.d['watch/providers']?.results?.ES
-  const en_ = Object.keys(PLATAFORMAS).filter((k) => en(c, ...PLATAFORMAS[k]))
-  if (es?.free?.length || es?.ads?.length) en_.push('gratis')
-  return { ...m, min: c.d.runtime, en: en_ }
-})
-const perfil = { v: 1, creado: HOY, todas, vistas: [...visto], filas: filas.filter((f) => f.pelis.length >= 5) }
-writeFileSync('privado/perfil.json', JSON.stringify(perfil))
-const nombres = (m, src) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([i]) => src.get(i)).join(', ')
-const kn = new Map([...datos.values(), ...tv].flatMap((d) => (d.keywords?.keywords ?? d.keywords?.results ?? []).map((x) => [x.id, x.name])))
-const gn = new Map([...datos.values()].flatMap((d) => d.genres.map((x) => [x.id, x.name])))
-console.log(`Lista larga: ${todas.length}`, Object.fromEntries([...Object.keys(PLATAFORMAS), 'gratis'].map((k) => [k, todas.filter((t) => t.en.includes(k)).length])))
-console.log('Géneros:', nombres(generos, gn), '\nTemas:', nombres(temas, kn), `\n${JSON.stringify(perfil).length} bytes, ${visto.size} vistas`)
-for (const f of perfil.filas) console.log(`\n## ${f.titulo} (${f.pelis.length})\n` + f.pelis.map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}${['top', 'repetidas'].includes(f.id) ? ` [${p.motivo}]` : ''}`).join(' | '))
+const perfil = { v: 1, creado: HOY, vistas: [...visto], filas: filas.filter((x) => x.pelis.length >= 5), todas }
+const texto = JSON.stringify(perfil)
+console.log(`Vistas: ${visto.size} · candidatas: ${lista.length} · para filtrar: ${todas.length} · filas: ${perfil.filas.length} · ${Math.round(texto.length / 1024)} KB · consultas fallidas: ${fallos}`)
+if (fallos > 50) throw new Error('Demasiadas consultas fallidas: no se publica')
+if (VER) {
+  console.log(Object.fromEntries([...Object.keys(PLATAFORMAS), 'gratis'].map((p) => [p, todas.filter((t) => t.en.includes(p)).length])))
+  for (const x of perfil.filas) console.log(`\n## ${x.titulo} (${x.pelis.length})\n${x.pelis.slice(0, 14).map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}`).join(' | ')}`)
+  writeFileSync('privado/perfil.json', texto)
+}
+if (process.argv.includes('--sin-publicar')) process.exit(0)
+await admin('perfil', { perfil })
+console.log('Recomendaciones publicadas')

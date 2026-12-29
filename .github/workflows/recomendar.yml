@@ -1,0 +1,34 @@
+# Recalcula cada madrugada las recomendaciones de «Para ti»: estrenos, cambios de plataforma y lo marcado como visto.
+# Los registros son públicos: el script solo escribe cantidades, nunca títulos.
+name: Renovar recomendaciones
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+    - cron: '47 7 * * *' # segundo intento, por si GitHub se salta el primero o falla
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # para que GitHub no desactive el horario tras 60 días sin cambios
+
+concurrency:
+  group: recomendar
+
+jobs:
+  recomendar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/recomendar.mjs
+        env:
+          CINEMAX_ADMIN: ${{ secrets.CINEMAX_ADMIN }}
+      - name: Mantener activo el horario
+        if: always()
+        run: gh workflow enable recomendar.yml -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

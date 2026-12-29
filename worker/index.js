@@ -56,6 +56,33 @@ async function marcas(req, env, headers) {
   return json(todas)
 }
 
+/**
+ * Solo para el cálculo diario (GitHub Actions) y el PC, con el secreto ADMIN. Nunca lo usa la web.
+ * leer → { entrada, marcas } · entrada → guarda el historial resumido · perfil → publica las recomendaciones.
+ */
+async function admin(req, env) {
+  const json = (d, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json;charset=utf-8' } })
+  const huella = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].join()
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')
+  if (!env.ADMIN || (await huella(token)) !== (await huella(env.ADMIN))) return json({ error: 'No autorizado' }, 401)
+  const { accion, hash, entrada, perfil } = await req.json()
+  if (accion === 'entrada') {
+    if (!/^[0-9a-f]{64}$/.test(hash) || !(entrada?.pelis?.length > 100)) return json({ error: 'Historial no válido' }, 422)
+    await env.PERFILES.put('entrada', JSON.stringify({ hash, entrada }))
+    return json({ ok: true })
+  }
+  const guardado = JSON.parse((await env.PERFILES.get('entrada')) ?? 'null')
+  if (!guardado) return json({ error: 'Falta el historial' }, 409)
+  if (accion === 'leer') return json({ entrada: guardado.entrada, marcas: JSON.parse((await env.PERFILES.get(`${guardado.hash}:marcas`)) ?? '{}') })
+  if (accion === 'perfil') {
+    // Un cálculo a medias nunca sustituye a unas recomendaciones buenas
+    if (!(perfil?.filas?.length >= 8 && perfil.todas?.length >= 500 && perfil.vistas?.length > 100)) return json({ error: 'Recomendaciones incompletas' }, 422)
+    await env.PERFILES.put(guardado.hash, JSON.stringify(perfil))
+    return json({ ok: true })
+  }
+  return json({ error: 'Acción desconocida' }, 400)
+}
+
 /** Recomendaciones personales: el código llega en el cuerpo y solo se busca su hash. Nunca se guarda en caché. */
 async function perfil(req, env, headers) {
   const hash = await clave((await req.text()).slice(0, 40).trim())
@@ -71,6 +98,7 @@ export default {
     const origin = req.headers.get('Origin')
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) })
     if (req.method === 'POST' && new URL(req.url).pathname === '/perfil') return perfil(req, env, cors(origin))
+    if (req.method === 'POST' && new URL(req.url).pathname === '/admin') return admin(req, env)
     if (req.method === 'POST' && new URL(req.url).pathname === '/marcas') return marcas(req, env, cors(origin))
     if (req.method !== 'GET') return new Response('Método no permitido', { status: 405, headers: cors(origin) })
 

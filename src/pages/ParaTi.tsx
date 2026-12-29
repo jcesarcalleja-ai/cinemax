@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BotonVista } from '../components/BotonVista'
 import { Fila } from '../components/Fila'
@@ -15,6 +15,9 @@ const PLATAFORMAS: [Plataforma, string][] = [
   ['hbo', 'HBO Max'],
   ['gratis', 'Gratis'],
 ]
+const TANDA = 60
+/** Cuántos carteles se habían cargado con cada combinación de filtros, para volver al mismo punto */
+const cargadas = new Map<string, number>()
 const FILTROS = ['genero', 'nota', 'anio', 'en', 'dura', 'orden'] as const
 type Filtro = (typeof FILTROS)[number]
 
@@ -51,6 +54,27 @@ export default function ParaTi() {
   if (f.orden === 'nota') lista.sort((a, b) => b.vote_average - a.vote_average)
   if (f.orden === 'nuevas') lista.sort((a, b) => b.release_date.localeCompare(a.release_date))
 
+  // Pueden salir cientos: se van dibujando según bajas
+  const clave = params.toString()
+  const [vistasHasta, setVistasHasta] = useState({ clave, n: cargadas.get(clave) ?? TANDA })
+  const n = vistasHasta.clave === clave ? vistasHasta.n : TANDA
+  const final = useRef<HTMLDivElement>(null)
+  const quedan = lista.length > n
+  useEffect(() => {
+    const el = final.current
+    if (!el || !quedan) return
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return
+        cargadas.set(clave, n + TANDA)
+        setVistasHasta({ clave, n: n + TANDA })
+      },
+      { rootMargin: '900px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [clave, n, quedan])
+
   const poner = (k: Filtro, v: string) => {
     const next = new URLSearchParams(params)
     if (v) next.set(k, v)
@@ -82,6 +106,10 @@ export default function ParaTi() {
           <p className="mt-1 text-xs text-muted">
             A partir de {vistas.size} películas y las series que has visto en Netflix y Prime Video. Lo que ya
             has visto no se recomienda: toca el ✓ de un cartel si ya la viste.
+            <span className="mt-1 block">
+              {todas.length.toLocaleString('es-ES')} recomendaciones · actualizadas el{' '}
+              {new Date(perfil.creado + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}, se renuevan solas cada día
+            </span>
           </p>
         ) : (
           <p className="mt-2 text-sm text-neutral-300">
@@ -129,7 +157,7 @@ export default function ParaTi() {
             </p>
           )}
           <div className="grid grid-cols-3 gap-x-2 gap-y-4">
-            {lista.map((m) => (
+            {lista.slice(0, n).map((m) => (
               <Link key={m.id} to={`/pelicula/${m.id}`} className="pressable">
                 <div className="relative">
                   <Poster path={m.poster_path} title={m.title} sizes="(max-width: 640px) 32vw, 210px" />
@@ -143,6 +171,7 @@ export default function ParaTi() {
               </Link>
             ))}
           </div>
+          <div ref={final} className="h-4" />
         </div>
       )}
 

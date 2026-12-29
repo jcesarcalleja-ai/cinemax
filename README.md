@@ -57,15 +57,17 @@ JustWatch a través de TMDB. Esas plataformas se abren fuera de CINEMAX; nunca s
 
 ## Recomendaciones personales («Para ti»)
 
-Se calculan en el PC con el historial de Netflix y Prime Video. **El repositorio y la web son públicos**, así que ni el
-historial ni las recomendaciones están aquí: viven en `privado/` (ignorada por git) y en Cloudflare KV, protegidas por
-un código de 12 caracteres (`privado/codigo.txt`) que se escribe una vez en Perfil.
+Se calculan a partir del historial de Netflix y Prime Video y **se renuevan solas cada madrugada** con GitHub Actions
+(`.github/workflows/recomendar.yml`), sin depender del PC. **El repositorio y sus registros son públicos**, así que ni el
+historial ni las recomendaciones están aquí: viven en `privado/` (ignorada por git) y en Cloudflare KV. Para verlas hace
+falta un código de 12 caracteres (`privado/codigo.txt`) que se escribe una vez en Perfil; el cálculo usa el secreto ADMIN
+del Worker (`privado/admin.txt`, secreto `CINEMAX_ADMIN` en GitHub).
 
 ```
-# con privado/netflix.csv (Title,Date) y privado/prime.csv (titulo,tipo,fecha) actualizados:
-node scripts/historial.mjs      # identifica cada título en TMDB (revisar lo que imprime; correcciones.json lo arregla)
-node scripts/recomendar.mjs     # calcula las filas
-node scripts/subir-perfil.mjs   # las publica; el iPhone las recoge solo (como mucho, en un día)
+# solo cuando haya historiales nuevos: privado/netflix.csv (Title,Date) y privado/prime.csv (titulo,tipo,fecha)
+node scripts/historial.mjs          # identifica cada título en TMDB (correcciones.json arregla los dudosos)
+node scripts/preparar.mjs           # guarda lo visto en el almacén privado
+node scripts/recomendar.mjs --ver   # recalcula y publica ya (opcional: si no, se hace solo de madrugada)
 ```
 
 Las películas marcadas en la app con «Ya la he visto» se guardan en KV (`/marcas` del Worker) y `recomendar.mjs` las tiene en
