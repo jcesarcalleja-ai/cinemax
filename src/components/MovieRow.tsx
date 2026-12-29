@@ -72,7 +72,7 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                   </span>
                 )}
                 <div className={`${w} relative`}>
-                  <Poster path={m.poster_path} title={m.title} sizes={sizes} eager={i < 3} />
+                  <Poster path={m.poster_path} title={m.title} sizes={sizes} eager={size === 'lg' && i < 3} />
                   {isPlayable(m.id) && !progress && (
                     <span className="absolute top-1.5 left-1.5 flex items-center gap-0.5 rounded bg-brand px-1 py-0.5 text-[9px] font-bold tracking-wide shadow">
                       <PlayIcon width={9} height={9} /> VER
