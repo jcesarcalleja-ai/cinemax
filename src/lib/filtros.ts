@@ -15,6 +15,9 @@ export const HACE: [string, string][] = [['0-1', 'Este último año'], ['1-3', '
 
 export type Filtros = Partial<Record<'genero' | 'nota' | 'anio' | 'en' | 'dura' | 'hace' | 'orden', string>>
 
+/** Está en alguna de las plataformas que ya paga: Netflix o Prime Video */
+export const esMia = (m: Recomendada) => !!m.en?.some((x) => x === 'netflix' || x === 'prime')
+
 /** Años (con decimales) desde una fecha */
 export const haceAnios = (fecha: string) => (Date.now() - Date.parse(fecha)) / 31557600000
 
@@ -32,7 +35,9 @@ export function pasa(m: Recomendada, f: Filtros) {
   if (f.genero && !m.genre_ids?.includes(Number(f.genero))) return false
   if (f.nota && m.vote_average < Number(f.nota)) return false
   if (f.anio && !(a >= Number(f.anio) && a < Number(f.anio) + 10)) return false
-  if (f.en && !m.en?.includes(f.en as Plataforma)) return false
+  if (f.en === 'mias') {
+    if (!esMia(m)) return false
+  } else if (f.en && !m.en?.includes(f.en as Plataforma)) return false
   if (f.dura && !(m.min && (f.dura === 'corta' ? m.min < 100 : f.dura === 'media' ? m.min >= 100 && m.min <= 130 : m.min > 130))) return false
   if (f.hace) {
     if (!m.ult) return false
@@ -46,4 +51,7 @@ export function pasa(m: Recomendada, f: Filtros) {
 /** Solo las opciones que aparecen en la lista, para no ofrecer filtros vacíos */
 export const generosDe = (lista: Recomendada[]): [string, string][] =>
   GENRES.filter((g) => lista.some((m) => m.genre_ids?.includes(g.id))).map((g) => [String(g.id), g.name])
-export const plataformasDe = (lista: Recomendada[]) => PLATAFORMAS.filter(([k]) => lista.some((m) => m.en?.includes(k)))
+export const plataformasDe = (lista: Recomendada[]): [string, string][] => [
+  ...(lista.some(esMia) ? ([['mias', 'Netflix o Prime']] as [string, string][]) : []),
+  ...PLATAFORMAS.filter(([k]) => lista.some((m) => m.en?.includes(k))),
+]

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Logo } from '../components/Layout'
 import { ShareIcon } from '../components/Icons'
+import { nota } from '../lib/tmdb'
 import { genreName } from '../lib/genres'
 import { clearFavorites, useFavorites } from '../store/favorites'
-import { activarGustos, borrarGustos, usePerfil } from '../store/gustos'
+import { activarGustos, borrarGustos, usePerfil, useVistas } from '../store/gustos'
 import { clearProgress, useContinueWatching } from '../store/progress'
 
 const isStandalone = () =>
@@ -38,7 +39,7 @@ export default function Profile() {
   const clearCache = async () => {
     const keys = await caches.keys()
     await Promise.all(keys.filter((k) => k.startsWith('tmdb-')).map((k) => caches.delete(k)))
-    setMsg('Caché de imágenes y datos borrada.')
+    setMsg('Listo. No se ha borrado ni tu lista ni lo que has visto.')
     measure()
   }
 
@@ -49,16 +50,16 @@ export default function Profile() {
           C
         </div>
         <h1 className="mt-4 text-xl font-bold">Mi perfil</h1>
-        <p className="text-sm text-muted">Tus datos se guardan solo en este dispositivo</p>
+        <p className="mt-1 text-center text-sm text-neutral-400">Mi lista se guarda solo en este iPhone. Lo que has visto y tus recomendaciones también se guardan en internet, protegidos con tu clave.</p>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Stat value={String(favs.length)} label="Favoritas" />
-        <Stat value={avg ? avg.toFixed(1) : '–'} label="Nota media" />
-        <Stat value={topGenres[0] ?? '–'} label="Género top" small />
+        <Stat value={String(favs.length)} label="En mi lista" />
+        <Stat value={avg ? nota(avg) : '–'} label="Nota media" />
+        <Stat value={topGenres[0] ?? '–'} label="Lo que más guardas" small />
       </div>
       {topGenres.length > 1 && (
-        <p className="mt-3 text-center text-xs text-muted">Te gustan: {topGenres.join(', ')}</p>
+        <p className="mt-3 text-center text-xs text-muted">En tu lista hay sobre todo: {topGenres.join(', ')}</p>
       )}
 
       {!isStandalone() && (
@@ -80,17 +81,17 @@ export default function Profile() {
 
       <Gustos />
 
-      <Card title="Almacenamiento">
+      <Card title="Espacio en el iPhone">
         <p className="text-sm text-neutral-300">
-          Espacio usado para funcionar sin conexión: <b>{cacheMB ?? '…'} MB</b>
+          CINEMAX ocupa <b>{cacheMB ?? '…'} MB</b>
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button onClick={clearCache} className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold">
-            Borrar caché
+            Liberar espacio
           </button>
           {favs.length > 0 && (
             <button
-              onClick={() => confirm('¿Seguro que quieres borrar toda tu lista?') && clearFavorites()}
+              onClick={() => confirm('¿Quitar todas las películas de Mi lista? No se puede deshacer.') && clearFavorites()}
               className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold text-red-400"
             >
               Vaciar mi lista
@@ -98,7 +99,7 @@ export default function Profile() {
           )}
           {watching.length > 0 && (
             <button
-              onClick={() => confirm('¿Borrar por dónde ibas en cada película?') && clearProgress()}
+              onClick={() => confirm('Las películas a medias empezarán desde el principio. ¿Borrar?') && clearProgress()}
               className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold text-red-400"
             >
               Borrar «Seguir viendo»
@@ -108,16 +109,14 @@ export default function Profile() {
         {msg && <p className="mt-2 text-xs text-green-400">{msg}</p>}
       </Card>
 
-      <Card title="Acerca de">
+      <Card title="Sobre CINEMAX">
         <div className="flex items-center gap-3">
           <Logo />
           <span className="text-xs text-muted">versión 1.0</span>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">
-          Catálogo de películas con fines personales. CINEMAX solo reproduce películas con licencia abierta (Creative
-          Commons de la Fundación Blender) o de dominio público en España, servidas desde Internet Archive y
-          download.blender.org; no aloja ni distribuye películas protegidas. Los tráileres proceden de los canales
-          oficiales de los estudios en YouTube y la disponibilidad en otras plataformas, de JustWatch.
+          App personal para elegir película. Las que se ven dentro de CINEMAX son gratuitas y legales. Los tráileres son de
+          los canales oficiales de YouTube. Dónde ver cada película: datos de JustWatch.
         </p>
         <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="mt-4 flex items-center gap-3">
           <img
@@ -125,7 +124,7 @@ export default function Profile() {
             alt="TMDB"
             className="h-4"
           />
-          <span className="text-[11px] text-muted">
+          <span className="text-xs text-muted">
             Este producto usa la API de TMDB, pero TMDB no lo respalda ni lo certifica.
           </span>
         </a>
@@ -137,6 +136,7 @@ export default function Profile() {
 /** Activar las recomendaciones con el código (o con el enlace …/perfil#codigo=XXXX) */
 function Gustos() {
   const perfil = usePerfil()
+  const vistas = useVistas()
   const nav = useNavigate()
   const [codigo, setCodigo] = useState('')
   const [estado, setEstado] = useState<{ cargando?: boolean; error?: string }>({})
@@ -161,17 +161,17 @@ function Gustos() {
       {perfil ? (
         <>
           <p className="text-sm text-neutral-300">
-            Activadas, según tu historial de Netflix y Prime Video ({perfil.vistas.length} películas vistas).
+            Están activadas. Se basan en las {vistas.size} películas que has visto.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link to="/para-ti" className="pressable rounded-md bg-brand px-3.5 py-2 text-sm font-semibold">
               Ver «Para ti»
             </Link>
             <button
-              onClick={() => confirm('¿Quitar las recomendaciones de este dispositivo?') && borrarGustos()}
+              onClick={() => confirm('Dejarás de ver Para ti y Ya vistas en este iPhone. Para recuperarlas necesitarás tu clave de 12 letras y números. ¿Desactivar?') && borrarGustos()}
               className="pressable rounded-md bg-surface-2 px-3.5 py-2 text-sm font-semibold text-red-400"
             >
-              Quitar
+              Desactivar
             </button>
           </div>
         </>
@@ -182,7 +182,7 @@ function Gustos() {
             activar(codigo)
           }}
         >
-          <p className="text-sm text-neutral-300">Escribe tu código para ver recomendaciones según lo que has visto.</p>
+          <p className="text-sm text-neutral-300">Escribe tu clave para ver películas elegidas para ti.</p>
           <div className="mt-3 flex gap-2">
             <input
               value={codigo}
@@ -213,7 +213,7 @@ function Stat({ value, label, small }: { value: string; label: string; small?: b
   return (
     <div className="rounded-xl bg-surface p-3 text-center">
       <p className={`truncate font-extrabold ${small ? 'pt-1 text-[15px]' : 'text-2xl'}`}>{value}</p>
-      <p className="mt-0.5 text-[11px] text-muted">{label}</p>
+      <p className="mt-0.5 text-xs text-muted">{label}</p>
     </div>
   )
 }

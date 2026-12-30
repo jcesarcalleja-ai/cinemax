@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useOnline } from '../hooks/useAsync'
+import { deshacerAviso, useAviso } from '../store/aviso'
 import { useRecordarPagina } from '../hooks/usePosicion'
 import { HeartIcon, HistoryIcon, HomeIcon, SearchIcon, SparkIcon, UserIcon, WifiOffIcon } from './Icons'
 
@@ -31,7 +32,26 @@ export function Layout() {
       <main key={pathname} className="animate-fade-in pb-nav">
         <Outlet />
       </main>
+      <Aviso />
       <BottomNav />
+    </div>
+  )
+}
+
+function Aviso() {
+  const a = useAviso()
+  // En Inicio va arriba: abajo taparía «Dame otra»
+  const arriba = useLocation().pathname === '/'
+  return (
+    <div role="status" className={`pointer-events-none fixed inset-x-0 z-50 px-3 ${arriba ? 'top-[calc(var(--safe-top)+6px)]' : 'bottom-[calc(var(--nav-h)+var(--safe-bottom)+8px)]'}`}>
+      {a && (
+        <div className="animate-fade-in pointer-events-auto mx-auto flex max-w-[600px] items-center gap-2 rounded-xl bg-white pl-4 text-[15px] text-black shadow-2xl">
+          <span className="min-w-0 flex-1 truncate">{a.texto}</span>
+          <button onClick={deshacerAviso} className="h-11 shrink-0 px-4 font-bold text-brand-dark">
+            Deshacer
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -39,7 +59,7 @@ export function Layout() {
 function BottomNav() {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-bg/85 backdrop-blur-xl backdrop-saturate-150"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-bg"
       style={{ paddingBottom: 'var(--safe-bottom)' }}
     >
       <ul className="mx-auto grid h-[var(--nav-h)] max-w-[640px] grid-cols-5">
@@ -52,9 +72,9 @@ function BottomNav() {
                     filled={isActive}
                     width={24}
                     height={24}
-                    className={`transition-all duration-200 ${isActive ? 'scale-110 text-white' : 'text-neutral-500'}`}
+                    className={`transition-all duration-200 ${isActive ? 'scale-110 text-white' : 'text-neutral-400'}`}
                   />
-                  <span className={`text-[10px] font-medium ${isActive ? 'text-white' : 'text-neutral-500'}`}>{label}</span>
+                  <span className={`text-xs font-medium ${isActive ? 'text-white' : 'text-neutral-400'}`}>{label}</span>
                   <span
                     className={`h-[3px] w-5 rounded-full bg-brand transition-opacity ${isActive ? 'opacity-100' : 'opacity-0'}`}
                   />
@@ -79,7 +99,7 @@ export function TopBar({ title, children }: { title?: string; children?: ReactNo
   }, [])
   return (
     <header
-      className={`pt-safe fixed inset-x-0 top-0 z-30 transition-colors duration-300 ${solid ? 'bg-bg/95 backdrop-blur-xl' : 'bg-gradient-to-b from-black/80 to-transparent'}`}
+      className={`pt-safe fixed inset-x-0 top-0 z-30 transition-colors duration-300 ${solid ? 'border-b border-white/10 bg-bg' : 'bg-gradient-to-b from-black/80 to-transparent'}`}
     >
       <div className="mx-auto flex h-14 max-w-[640px] items-center justify-between px-4">
         {title ? <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1> : <Logo />}

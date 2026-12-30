@@ -24,20 +24,20 @@ const GENRE_ROWS = [
 ]
 
 export default function Home() {
-  const favorites = useFavorites()
-  const seed = favorites[0]
   // Recomendaciones según el historial de Netflix y Prime (si se han activado en Perfil)
   const perfil = usePerfil()
   const [yaVistas] = useState(vistasAhora) // las que marques como vistas dejan de recomendarse
+  const favorites = useFavorites()
+  const seed = favorites[0]
 
-  const trending = useAsync(api.trending, [])
+  const trending = useAsync(async () => (perfil ? [] : api.trending()), [!perfil])
   const nowPlaying = useAsync(api.nowPlaying, [])
   const upcoming = useAsync(api.upcoming, [])
   // Películas que se pueden ver dentro de CINEMAX (licencia abierta o dominio público)
-  const watchable = useAsync(() => Promise.all(STREAMS.map((s) => api.movie(s.id))), [])
+  const watchable = useAsync(async () => (perfil ? [] : Promise.all(STREAMS.map((s) => api.movie(s.id)))), [!perfil])
   const continuing = useContinueWatching()
   const progress = useMemo(() => Object.fromEntries(continuing.map((p) => [p.id, p.t / p.d])), [continuing])
-  const recs = useAsync(() => (seed ? api.recommendations(seed.id) : api.topRated()), [seed?.id])
+  const recs = useAsync(async () => (perfil ? [] : seed ? api.recommendations(seed.id) : api.topRated()), [seed?.id, !perfil])
   const genres = useAsync(async () => (perfil ? [] : Promise.all(GENRE_ROWS.map((g) => api.byGenre(g.id)))), [!perfil])
   const spanish = useAsync(async () => (perfil ? [] : api.spanish()), [!perfil])
   // Gratis y legal en España en otras plataformas (RTVE Play, Pluto TV, Rakuten TV gratis, Plex…)
@@ -74,7 +74,7 @@ export default function Home() {
 
   // Con tus gustos activados, Inicio responde a «¿qué peli me veo?»
   if (perfil) {
-    const nueva = (id: string) => {
+    const nueva = (id: string, enlace = '/para-ti') => {
       const f = perfil.filas.find((x) => x.id === id)
       return (
         f && (
@@ -83,12 +83,12 @@ export default function Home() {
             subtitle={f.sub}
             movies={f.pelis.filter((m) => !yaVistas.has(m.id))}
             size={id === 'top' ? 'lg' : 'md'}
-            moreTo="/para-ti"
+            moreTo={enlace}
           />
         )
       )
     }
-    const vista = (id: string) => {
+    const vista = (id: string, enlace = '/vistas') => {
       const f = perfil.filasVistas?.find((x) => x.id === id)
       return (
         f && (
@@ -97,7 +97,7 @@ export default function Home() {
             subtitle={f.sub}
             movies={f.pelis.filter((m) => yaVistas.has(m.id))}
             size={id === 'volver' ? 'lg' : 'md'}
-            moreTo="/vistas"
+            moreTo={enlace}
             sinEtiqueta
           />
         )
@@ -109,17 +109,13 @@ export default function Home() {
         <QueVeo />
         <div className="mt-8">
           {seguirViendo}
-          {vista('volver')}
+          <MovieRow title="De tu lista" movies={favorites.filter((m) => !yaVistas.has(m.id)) as unknown as Movie[]} moreTo="/favoritos" />
           {nueva('top')}
-          {vista('volver-plataformas')}
-          {nueva('netflix')}
-          {nueva('prime')}
-          {nueva('novedades')}
-          {nueva('sagas')}
-          {vista('repetidas')}
-          {seed && <MovieRow title={`Porque te gusta «${seed.title}»`} movies={recs.data} loading={recs.loading} />}
-          {deTemporada}
-          {reproducibles}
+          {nueva('netflix', '/para-ti?en=netflix')}
+          {nueva('prime', '/para-ti?en=prime')}
+          {vista('volver-plataformas', '/vistas?en=mias')}
+          <MovieRow title="Ahora en cines" movies={nowPlaying.data} loading={nowPlaying.loading} />
+          <MovieRow title="Próximos estrenos" movies={upcoming.data} loading={upcoming.loading} />
         </div>
       </>
     )

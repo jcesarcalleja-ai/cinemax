@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { isPlayable } from '../data/streams'
-import { BotonVista } from './BotonVista'
+import { BotonVista, EtiquetaVista } from './BotonVista'
 import { useVistas } from '../store/gustos'
 import type { Movie } from '../lib/types'
 import { Fila } from './Fila'
@@ -22,7 +22,7 @@ interface Props {
   subtitle?: string
   /** Enlace «Ver todo» */
   moreTo?: string
-  /** Muestra el título y el año debajo de cada cartel */
+  /** Muestra también el año debajo de cada cartel */
   withYear?: boolean
   /** Botón ✓ en cada cartel para marcarla como vista */
   marcable?: boolean
@@ -45,12 +45,12 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-bold tracking-tight">{title}</h2>
           {moreTo && (
-            <Link to={moreTo} className="shrink-0 text-xs font-semibold text-neutral-400">
+            <Link to={moreTo} className="-my-3 flex h-11 shrink-0 items-center pl-3 text-[13px] font-semibold text-neutral-300">
               Ver todo ›
             </Link>
           )}
         </div>
-        {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
+        {subtitle && <p className="text-[13px] text-neutral-400">{subtitle}</p>}
       </div>
       <Fila id={title} listo={!loading && !!movies} className="snap-x snap-mandatory scroll-px-4 gap-2 px-4">
         {loading || !movies
@@ -60,14 +60,14 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
               </div>
             ))
           : movies.map((m, i) => (
+              <div key={m.id} className="relative shrink-0 snap-start">
               <Link
-                key={m.id}
                 to={linkTo ? linkTo(m) : `/pelicula/${m.id}`}
-                className={`pressable relative shrink-0 snap-start ${ranked ? 'flex items-end' : ''}`}
+                className={`pressable relative ${ranked ? 'flex' : 'block'}`}
               >
                 {ranked && (
                   <span
-                    className="-mr-3 text-[88px] leading-[0.8] font-black text-bg select-none"
+                    className="-mr-3 self-center text-[88px] leading-[0.8] font-black text-bg select-none"
                     style={{ WebkitTextStroke: '2px #6b6b6b' }}
                   >
                     {i + 1}
@@ -76,14 +76,13 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                 <div className={`${w} relative`}>
                   <Poster path={m.poster_path} title={m.title} sizes={sizes} eager={size === 'lg' && i < 3} />
                   {isPlayable(m.id) && !progress && (
-                    <span className="absolute top-1.5 left-1.5 flex items-center gap-0.5 rounded bg-brand px-1 py-0.5 text-[9px] font-bold tracking-wide shadow">
-                      <PlayIcon width={9} height={9} /> VER
+                    <span className="absolute top-1.5 left-1.5 flex items-center gap-0.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold shadow">
+                      <PlayIcon width={11} height={11} /> Ver
                     </span>
                   )}
-                  {marcable && <BotonVista id={m.id} title={m.title} />}
                   {vistas.has(m.id) && !progress && !marcable && !sinEtiqueta && (
-                    <span className="absolute top-1.5 right-1.5 rounded bg-black/75 px-1 py-0.5 text-[9px] font-bold tracking-wide text-white shadow">
-                      ✓ VISTA
+                    <span className="absolute top-1.5 right-1.5">
+                      <EtiquetaVista vista />
                     </span>
                   )}
                   {progress?.[m.id] != null && (
@@ -98,17 +97,13 @@ export function MovieRow({ title, movies, loading, size = 'md', ranked, progress
                       </span>
                     </>
                   )}
-                  {m.motivo && (
-                    <p className="mt-1.5 line-clamp-3 text-[11px] leading-tight text-neutral-400">{m.motivo}</p>
-                  )}
-                  {withYear && (
-                    <>
-                      <p className="mt-1.5 line-clamp-1 text-xs font-semibold">{m.title}</p>
-                      <p className="text-[11px] text-muted">{m.release_date ? m.release_date.slice(0, 4) : 'Próximamente'}</p>
-                    </>
-                  )}
+                  <p className="mt-1.5 line-clamp-2 text-[13px] leading-tight font-semibold">{m.title}</p>
+                  {withYear && <p className="text-[13px] text-neutral-400">{m.release_date ? m.release_date.slice(0, 4) : 'Próximamente'}</p>}
+                  {m.motivo && <p className="mt-0.5 line-clamp-3 text-[13px] leading-tight text-neutral-400">{m.motivo}</p>}
                 </div>
               </Link>
+              {marcable && <BotonVista m={m} />}
+              </div>
             ))}
       </Fila>
     </section>

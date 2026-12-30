@@ -1,25 +1,24 @@
-import { marcarVista, useVistas } from '../store/gustos'
-import { CheckIcon } from './Icons'
+import { marcarVista, useVistas, type Recomendada } from '../store/gustos'
 
-/** ✓ sobre un cartel: marca la película como vista (o no vista) sin entrar en la ficha. */
-export function BotonVista({ id, title }: { id: number; title: string }) {
-  const vista = useVistas().has(id)
+/** Etiqueta sobre un cartel para decir si la has visto. Va al lado del enlace, no dentro, para no abrir la ficha. */
+export function BotonVista({ m }: { m: Recomendada }) {
+  const vista = useVistas().has(m.id)
   return (
     <button
-      onClick={(e) => {
-        e.preventDefault() // el cartel entero es un enlace
-        e.stopPropagation()
-        marcarVista(id, !vista)
-      }}
+      onClick={() => marcarVista(m, !vista)}
       aria-pressed={vista}
-      aria-label={`${vista ? 'No he visto' : 'Ya he visto'} ${title}`}
-      className="absolute top-0 right-0 z-10 flex h-11 w-11 items-start justify-end p-1.5"
+      aria-label={`Vista: ${m.title}`}
+      className="absolute top-0 right-0 z-10 flex h-11 min-w-11 items-start justify-end p-1.5"
     >
-      <span
-        className={`flex h-7 w-7 items-center justify-center rounded-full shadow ring-1 transition-colors ${vista ? 'bg-green-600 ring-white' : 'bg-black/60 ring-white/60'}`}
-      >
-        <CheckIcon width={16} height={16} strokeWidth={3} />
-      </span>
+      <EtiquetaVista vista={vista} />
     </button>
+  )
+}
+
+export function EtiquetaVista({ vista }: { vista: boolean }) {
+  return (
+    <span className={`rounded px-1.5 py-0.5 text-xs font-bold text-white shadow ring-1 ${vista ? 'bg-[#008236] ring-transparent' : 'bg-black/80 ring-white/70'}`}>
+      {vista ? '✓ Vista' : '¿Vista?'}
+    </span>
   )
 }

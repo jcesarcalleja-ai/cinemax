@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Fila } from '../components/Fila'
 import { MovieRow } from '../components/MovieRow'
 import { Rejilla } from '../components/Rejilla'
-import { Selector } from '../components/Selector'
+import { QuitarFiltros, Selector } from '../components/Selector'
 import { DURACIONES, generosDe, HACE, NOTAS, pasa, plataformasDe, type Filtros } from '../lib/filtros'
 import { useHistorial, usePerfil, vistasAhora, type Recomendada } from '../store/gustos'
 
@@ -29,11 +29,12 @@ export default function Vistas() {
   const plataformas = useMemo(() => plataformasDe(historial), [historial])
   const vistas = useMemo(() => new Set(historial.map((m) => m.id)), [historial])
   // De serie, primero lo que viste hace más tiempo; las que no tienen fecha, al final
+  const cuando = (m: Recomendada) => m.ult ?? (m.mt ? new Date(m.mt).toISOString() : '')
   const nota = (m: Recomendada) => m.n ?? m.vote_average
   const lista = historial.filter((m) => pasa(m, f)).sort((a, b) => {
     if (f.orden === 'nota') return nota(b) - nota(a)
     if (f.orden === 'veces') return (b.veces ?? 1) - (a.veces ?? 1) || nota(b) - nota(a)
-    if (f.orden === 'recientes') return (b.ult ?? '').localeCompare(a.ult ?? '')
+    if (f.orden === 'recientes') return cuando(b).localeCompare(cuando(a))
     return (a.ult ?? '9999').localeCompare(b.ult ?? '9999')
   })
 
@@ -42,29 +43,24 @@ export default function Vistas() {
       <div className="pt-safe px-4">
         <h1 className="pt-6 text-2xl font-extrabold tracking-tight">Ya vistas</h1>
         {perfil ? (
-          <p className="mt-1 text-xs text-muted">
-            {historial.length} películas que has visto, para acordarte y volver a ver alguna. Si alguna no la has visto, toca su ✓.
+          <p className="mt-1 text-sm text-neutral-400">
+            Has visto {historial.length} películas. Elige una para volver a verla. Si alguna no la has visto, toca «✓ Vista» para quitarla.
           </p>
         ) : (
           <p className="mt-2 text-sm text-neutral-300">
-            Activa tus recomendaciones para ver aquí tu historial.{' '}
+            Aquí saldrán las películas que ya has visto.{' '}
             <Link to="/perfil" className="font-semibold text-red-300 underline">
-              Ir a Perfil
+              Actívalo en Perfil
             </Link>
           </p>
         )}
       </div>
 
       {historial.length > 0 && (
-        <div className="pt-safe sticky top-0 z-30 mb-3 bg-bg/90 backdrop-blur-xl">
+        <div className="pt-safe sticky top-0 z-30 mb-3 border-b border-white/10 bg-bg">
           <Fila id="filtros" className="gap-2 px-4 py-3">
             {activo && (
-              <button
-                onClick={() => setParams({}, { replace: true })}
-                className="pressable shrink-0 rounded-full border border-white bg-white px-3.5 py-1.5 text-sm font-semibold text-black"
-              >
-                ✕ Quitar filtros
-              </button>
+              <QuitarFiltros onClick={() => setParams({}, { replace: true })} />
             )}
             <Selector nombre="Cuándo la vi" valor={f.hace} opciones={HACE} onChange={(v) => poner('hace', v)} />
             <Selector nombre="Género" valor={f.genero} opciones={generos} onChange={(v) => poner('genero', v)} />
@@ -74,7 +70,7 @@ export default function Vistas() {
             <Selector
               nombre="Ordenar"
               valor={f.orden}
-              opciones={[['recientes', 'Vistas hace menos'], ['veces', 'Las que más repito'], ['nota', 'Mejor nota']]}
+              opciones={[['recientes', 'Vistas hace poco'], ['veces', 'Las que más repito'], ['nota', 'Mejor nota']]}
               onChange={(v) => poner('orden', v)}
             />
           </Fila>
@@ -100,9 +96,9 @@ export default function Vistas() {
           </h2>
           {lista.length === 0 && (
             <p className="py-14 text-center text-muted">
-              Ninguna de las que has visto cumple todo eso.
+              No has visto ninguna así.
               <br />
-              Prueba a quitar algún filtro.
+              Quita algún filtro.
             </p>
           )}
           <Rejilla clave={`vistas?${params}`} lista={lista} />

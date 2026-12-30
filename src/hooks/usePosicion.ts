@@ -45,7 +45,7 @@ export function useRecordarPagina() {
 
   // Durante el dibujado, para que las filas de la pantalla ya encuentren su registro al montarse
   let registro = registros.get(key)
-  if (!registro) {
+  if (!registro || registro.ruta !== pathname) {
     // Cambiar un filtro o la búsqueda crea otra entrada sin salir de la pantalla: conserva la posición
     const misma = actual.ruta === pathname && tipo !== 'POP'
     registro = misma ? { ...actual, filas: { ...actual.filas } } : { ruta: pathname, y: 0, filas: {} }

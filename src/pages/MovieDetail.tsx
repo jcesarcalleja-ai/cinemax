@@ -6,12 +6,15 @@ import { Fila } from '../components/Fila'
 import { MovieRow } from '../components/MovieRow'
 import { Poster } from '../components/Poster'
 import { TrailerModal } from '../components/TrailerModal'
-import { MCU, PHASE_INFO } from '../data/mcu'
 import { useAsync } from '../hooks/useAsync'
 import {
   api,
   backdropSrc,
   bestOverview,
+  esCanal,
+  esNetflix,
+  esPrime,
+  nota,
   logoSrc,
   pickTrailers,
   profileSrc,
@@ -23,6 +26,7 @@ import {
   watchUrl,
   type Provider,
   type TrailerInfo,
+  type WatchProviders,
 } from '../lib/tmdb'
 import { toggleFavorite, useIsFavorite } from '../store/favorites'
 import { haceTexto } from '../lib/filtros'
@@ -84,13 +88,15 @@ export default function MovieDetail() {
   const overview = bestOverview(m)
   const cast = m.credits?.cast.slice(0, 15) ?? []
   const directors = m.credits?.crew.filter((c) => c.job === 'Director').map((c) => c.name) ?? []
-  const mcu = MCU.find((x) => x.id === m.id)
   const providers = providersES(m)
   // Disponibilidad en España (JustWatch vía TMDB), separada por tipo de acceso
   const freeList = uniqueProviders(providers?.free)
   const adsList = uniqueProviders(providers?.ads).filter((p) => !freeList.some((f) => f.provider_id === p.provider_id))
-  const subList = uniqueProviders(providers?.flatrate)
-  const bestFree = freeList[0] ?? adsList[0]
+  // Los canales que se pagan aparte se separan antes de agrupar nombres: si no, se confunden con la suscripción
+  const planas = providers?.flatrate ?? []
+  const mias = uniqueProviders(planas.filter((p) => esNetflix(p) || esPrime(p)))
+  const canales = planas.filter(esCanal)
+  const otras = uniqueProviders(planas.filter((p) => !esNetflix(p) && !esPrime(p) && !esCanal(p)))
   // Reproducción dentro de CINEMAX (solo fuentes autorizadas)
   const stream = getStream(m.id)
   const resume = isResumable(progress) ? progress : undefined
@@ -150,7 +156,7 @@ export default function MovieDetail() {
             {m.vote_average > 0 && (
               <span className="flex items-center gap-1 font-semibold text-gold">
                 <StarIcon width={14} height={14} />
-                {m.vote_average.toFixed(1)}
+                {nota(m.vote_average)}
               </span>
             )}
             <span>{year(m.release_date)}</span>
@@ -160,16 +166,6 @@ export default function MovieDetail() {
       </div>
 
       <div className="px-4">
-        {mcu && (
-          <Link
-            to="/marvel"
-            className="mt-4 inline-flex items-center gap-2 rounded-md bg-brand/15 px-2.5 py-1 text-xs font-semibold text-red-300"
-          >
-            UCM · {PHASE_INFO[mcu.phase].title} ·{' '}
-            {mcu.era === 'Por confirmar' ? 'Época por confirmar' : `Transcurre en ${mcu.era}`}
-          </Link>
-        )}
-
         <div className="mt-3 flex flex-wrap gap-1.5">
           {m.genres.map((g) => (
             <Link
@@ -197,7 +193,7 @@ export default function MovieDetail() {
                 <div className="h-full bg-brand" style={{ width: `${(resume.t / resume.d) * 100}%` }} />
               </div>
             )}
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-300">
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[13px] text-neutral-300">
               <Badge strong>{qualityName(bestSource)}</Badge>
               <span>{bestSource.hls ? `adaptativa, hasta ${bestSource.width}×${bestSource.height}` : `${bestSource.width}×${bestSource.height}`}</span>
               <span>· Audio: {stream.versions[0].audio}</span>
@@ -207,30 +203,8 @@ export default function MovieDetail() {
               <span className="text-muted">· {stream.license}</span>
             </div>
           </>
-        ) : bestFree ? (
-          <>
-            <a
-              href={watchUrl(bestFree, m.title, providers?.link)}
-              target="_blank"
-              rel="noreferrer"
-              className="pressable mt-4 flex items-center justify-center gap-2 rounded-md border-2 border-white/90 py-2.5 text-[16px] font-bold"
-            >
-              <img src={logoSrc(bestFree.logo_path)} alt="" className="h-6 w-6 rounded" />
-              Ver gratis en {providerName(bestFree)}
-            </a>
-            <p className="mt-1.5 text-center text-[11px] text-muted">
-              {freeList.includes(bestFree) ? 'Gratis' : 'Gratis con anuncios'} · película completa en una plataforma legal
-              externa (se abre fuera de CINEMAX). Audio y calidad según la plataforma.
-            </p>
-          </>
         ) : (
-          <div className="mt-4 rounded-md bg-surface-2 px-3 py-2.5 text-center text-sm text-neutral-300">
-            Esta película todavía no está disponible gratuitamente
-            <span className="block text-[11px] text-muted">
-              Ni en CINEMAX ni en ninguna plataforma gratuita legal en España. Solo reproducimos películas de dominio
-              público, con licencia abierta o autorizadas.
-            </span>
-          </div>
+          <DondeVerla providers={providers} title={m.title} estrenada={!m.release_date || m.release_date <= new Date().toISOString().slice(0, 10)} />
         )}
 
         {/* Acciones */}
@@ -256,13 +230,13 @@ export default function MovieDetail() {
 
         {/* Vista o no vista: lo marcado aquí manda sobre el historial y quita la película de las recomendaciones */}
         <button
-          onClick={() => marcarVista(m.id, !yaVista)}
+          onClick={() => marcarVista(m, !yaVista)}
           aria-pressed={yaVista}
-          className={`pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-md py-2.5 font-semibold transition-colors ${yaVista ? 'bg-green-700' : 'bg-surface-2'}`}
+          className={`pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-md py-2.5 font-semibold transition-colors ${yaVista ? 'bg-[#008236]' : 'bg-surface-2'}`}
         >
-          <CheckIcon width={20} height={20} /> {yaVista ? 'Vista' : 'Ya la he visto'}
+          {yaVista ? '✓ Vista' : 'Ya la he visto'}
           {yaVista && (
-            <span className="text-xs font-normal text-white/80">
+            <span className="text-sm font-normal text-white">
               {visionado?.ult ? `${haceTexto(visionado.ult)}${(visionado.veces ?? 1) > 1 ? ` · ${visionado.veces} veces` : ''}` : '· toca si no la has visto'}
             </span>
           )}
@@ -309,7 +283,7 @@ export default function MovieDetail() {
               </button>
             ))}
           </Fila>
-          <p className="mt-2 px-4 text-[11px] text-muted">
+          <p className="mt-2 px-4 text-[13px] text-muted">
             Vídeos de los canales oficiales en YouTube. La calidad indicada es la máxima declarada en TMDB; si no
             aparece, no está verificada.
           </p>
@@ -319,10 +293,10 @@ export default function MovieDetail() {
       {/* Dónde verla legalmente en España */}
       <section id="donde-verla" className="mt-7 scroll-mt-16 px-4">
         <h2 className="text-[17px] font-bold">Dónde verla en España</h2>
-        <p className="mb-2.5 text-xs text-muted">Primero lo gratuito. Solo plataformas legales.</p>
+        <p className="mb-2.5 text-[13px] text-neutral-400">Primero, lo que ya tienes. Solo plataformas legales.</p>
         {stream && (
           <div className="mb-3 flex items-center gap-3 rounded-xl bg-surface p-3.5">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand text-[11px] font-black">CX</span>
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand text-[13px] font-black">CX</span>
             <div className="text-sm">
               <p className="font-semibold">En CINEMAX · gratis y sin anuncios</p>
               <p className="text-xs text-muted">
@@ -333,9 +307,11 @@ export default function MovieDetail() {
         )}
         {providers && (providers.flatrate || providers.rent || providers.buy || providers.free || providers.ads) ? (
           <div className="space-y-4 rounded-xl bg-surface p-3.5">
+            <ProviderGroup label="Incluida en tus plataformas" list={mias} title={m.title} link={providers.link} />
             <ProviderGroup label="Gratis sin anuncios" list={freeList} title={m.title} link={providers.link} />
             <ProviderGroup label="Gratis con anuncios" list={adsList} title={m.title} link={providers.link} />
-            <ProviderGroup label="Con suscripción" list={subList} title={m.title} link={providers.link} />
+            <ProviderGroup label="Con otra suscripción" list={otras} title={m.title} link={providers.link} />
+            <ProviderGroup label="Canales que se pagan aparte" list={canales} title={m.title} link={providers.link} />
             <ProviderGroup label="Alquiler" list={uniqueProviders(providers.rent)} title={m.title} link={providers.link} />
             <ProviderGroup label="Compra" list={uniqueProviders(providers.buy)} title={m.title} link={providers.link} />
             {providers.link && (
@@ -343,9 +319,9 @@ export default function MovieDetail() {
                 Ver enlaces directos a cada plataforma
               </a>
             )}
-            <p className="text-[11px] text-muted">
-              Toca una plataforma para abrirla: si tienes su app en el iPhone, se abre la app. Audio en castellano y
-              subtítulos: los indica cada plataforma. Disponibilidad según JustWatch a través de TMDB; puede variar.
+            <p className="text-[13px] text-muted">
+              Se abre la app o la web de la plataforma. Audio en castellano y subtítulos: los indica cada una.
+              Disponibilidad según JustWatch a través de TMDB; puede variar.
             </p>
           </div>
         ) : (
@@ -372,7 +348,7 @@ export default function MovieDetail() {
                   )}
                 </div>
                 <p className="mt-1.5 line-clamp-2 text-xs leading-tight font-semibold">{c.name}</p>
-                <p className="line-clamp-2 text-[11px] leading-tight text-muted">{c.character}</p>
+                <p className="line-clamp-2 text-[13px] leading-tight text-muted">{c.character}</p>
               </div>
             ))}
           </Fila>
@@ -393,7 +369,7 @@ function BackButton({ onClick }: { onClick: () => void }) {
     <button
       onClick={onClick}
       aria-label="Volver"
-      className="pressable fixed top-[calc(var(--safe-top)+10px)] left-3 z-30 flex h-10 w-10 items-center justify-center rounded-full bg-black/60 backdrop-blur-md"
+      className="pressable fixed top-[calc(var(--safe-top)+10px)] left-3 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-bg"
     >
       <BackIcon width={22} height={22} />
     </button>
@@ -410,11 +386,67 @@ function Badge({ children, strong }: { children: ReactNode; strong?: boolean }) 
   )
 }
 
+/** Lo primero de la ficha: dónde verla, empezando por lo que ya paga (Netflix y Prime Video) */
+function DondeVerla({ providers, title, estrenada }: { providers?: WatchProviders; title: string; estrenada: boolean }) {
+  const planas = providers?.flatrate ?? []
+  const mias = [planas.find(esNetflix), planas.find(esPrime)].filter((p) => p !== undefined)
+  const libre = providers?.free?.[0]
+  const anuncios = providers?.ads?.[0]
+  const gratis = libre ?? anuncios
+  const boton = 'pressable flex min-h-12 items-center justify-center gap-2 rounded-md px-3 text-[17px] font-bold'
+  const abrir = (p: Provider, texto: string) => (
+    <a key={p.provider_id} href={watchUrl(p, title, providers?.link)} target="_blank" rel="noreferrer" className={`${boton} bg-brand`}>
+      <img src={logoSrc(p.logo_path)} alt="" className="h-7 w-7 rounded" /> {texto}
+    </a>
+  )
+  if (mias.length)
+    return (
+      <div className="mt-4 space-y-2">
+        {mias.map((p) => abrir(p, `Ver en ${providerName(p)}`))}
+        <p className="text-center text-[13px] text-neutral-300">
+          Incluida en tu suscripción. Se abre la búsqueda: toca la película.
+          {gratis && ` También gratis en ${providerName(gratis)}.`}
+        </p>
+      </div>
+    )
+  if (gratis)
+    return (
+      <div className="mt-4 space-y-2">
+        {abrir(gratis, `Ver gratis en ${providerName(gratis)}`)}
+        <p className="text-center text-[13px] text-neutral-300">{libre ? 'Gratis' : 'Gratis con anuncios'}</p>
+      </div>
+    )
+  const otra = planas.find((p) => !esCanal(p))
+  const canal = planas.find(esCanal)
+  const alquiler = !!providers?.rent?.length
+  const [titular, detalle, accion] = otra
+    ? ['No está en Netflix ni en Prime Video', `Está en ${providerName(otra)}, con otra suscripción`, 'Ver opciones']
+    : canal
+      ? ['No está incluida en Netflix ni en Prime Video', `Está en ${providerName(canal)}. Es un canal que se paga aparte`, 'Ver opciones']
+      : alquiler || providers?.buy?.length
+        ? ['Solo de pago: se alquila o se compra', '', alquiler ? 'Ver dónde alquilarla' : 'Ver dónde comprarla']
+        : [estrenada ? 'Ahora mismo no se puede ver online en España' : 'Todavía no se ha estrenado', '', '']
+  return (
+    <div className="mt-4 rounded-md bg-surface-2 p-3 text-center">
+      <p className="text-[15px] font-semibold">{titular}</p>
+      {detalle && <p className="mt-0.5 text-sm text-neutral-300">{detalle}</p>}
+      {accion && (
+        <button
+          onClick={() => document.getElementById('donde-verla')?.scrollIntoView({ behavior: 'smooth' })}
+          className={`${boton} mx-auto mt-2 bg-white/15 text-[15px]`}
+        >
+          {accion}
+        </button>
+      )}
+    </div>
+  )
+}
+
 function ProviderGroup({ label, list, title, link }: { label: string; list: Provider[]; title: string; link?: string }) {
   if (!list.length) return null
   return (
     <div>
-      <p className="mb-2 text-xs font-semibold text-neutral-400">{label}</p>
+      <p className="mb-2 text-[13px] font-semibold text-neutral-300">{label}</p>
       <Fila id={label} className="-mx-3.5 gap-3 px-3.5">
         {list.map((p) => (
           <a
@@ -422,10 +454,10 @@ function ProviderGroup({ label, list, title, link }: { label: string; list: Prov
             href={watchUrl(p, title, link)}
             target="_blank"
             rel="noreferrer"
-            className="pressable w-[64px] shrink-0 text-center"
+            className="pressable w-[76px] shrink-0 text-center"
           >
             <img src={logoSrc(p.logo_path)} alt="" className="mx-auto h-12 w-12 rounded-xl" loading="lazy" />
-            <span className="mt-1 line-clamp-2 block text-[10px] leading-tight text-neutral-300">
+            <span className="mt-1 line-clamp-3 block text-xs leading-tight text-neutral-300">
               {providerName(p)}
             </span>
           </a>

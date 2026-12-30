@@ -151,6 +151,14 @@ export function bestOverview(m: MovieDetails): { text: string; note?: string } {
   return { text: 'Sinopsis todavía no disponible.' }
 }
 
+/** Argumento solo si lo hay en español (para la propuesta de Inicio) */
+export function sinopsisES(m?: MovieDetails) {
+  if (!m) return undefined
+  if (m.overview?.trim()) return m.overview
+  const tr = (m as MovieDetails & { translations?: { translations: Translation[] } }).translations?.translations ?? []
+  return tr.find((t) => t.iso_639_1 === 'es' && t.data.overview?.trim())?.data.overview
+}
+
 /* ----------------------------- Tráileres ----------------------------- */
 
 export interface TrailerInfo {
@@ -237,14 +245,13 @@ export function providersES(m: MovieDetails): WatchProviders | undefined {
 }
 
 /**
- * Buscadores de cada plataforma (comprobados que responden). En el iPhone, si la app de la plataforma
- * está instalada, iOS la abre directamente. Si no conocemos la plataforma, se usa la página de TMDB/JustWatch,
+ * Buscadores de cada plataforma: abren la búsqueda con el título, no la película exacta. Que se abra la app o la web
+ * depende de cada plataforma. Si no conocemos la plataforma (o es un canal que se paga aparte), se usa la página de TMDB/JustWatch,
  * que enlaza a la ficha exacta de la película en cada servicio.
  */
 const SEARCH_URLS: [RegExp, (q: string) => string][] = [
   [/^netflix/i, (q) => `https://www.netflix.com/search?q=${q}`],
-  [/^amazon prime video|^amazon video/i, (q) => `https://www.primevideo.com/-/es/search/ref=atv_nb_sug?phrase=${q}`],
-  [/^hbo max|^max\b/i, (q) => `https://www.hbomax.com/search?q=${q}`],
+  [/^amazon prime video|^amazon video/i, (q) => `https://www.primevideo.com/search?phrase=${q}`],
   [/^apple tv/i, (q) => `https://tv.apple.com/es/search?term=${q}`],
   [/^rakuten/i, (q) => `https://www.rakuten.tv/es/search?q=${q}`],
   [/^movistar/i, (q) => `https://ver.movistarplus.es/busqueda?q=${q}`],
@@ -256,7 +263,15 @@ const SEARCH_URLS: [RegExp, (q: string) => string][] = [
   [/^youtube/i, (q) => `https://www.youtube.com/results?search_query=${q}`],
 ]
 
+/** Canales que se contratan aparte dentro de Prime Video o Apple TV: no van incluidos en la suscripción */
+export const esCanal = (p: Provider) => /(amazon|apple tv) channel$/i.test(p.provider_name.trim())
+const NETFLIX = [8, 1796]
+const PRIME = [9, 119, 2100]
+export const esNetflix = (p: Provider) => NETFLIX.includes(p.provider_id)
+export const esPrime = (p: Provider) => PRIME.includes(p.provider_id)
+
 export function watchUrl(p: Provider, title: string, fallback?: string) {
+  if (esCanal(p)) return fallback
   const q = encodeURIComponent(title)
   const hit = SEARCH_URLS.find(([re]) => re.test(p.provider_name.trim()))
   return hit ? hit[1](q) : fallback
@@ -271,6 +286,10 @@ const NICE_NAMES: [RegExp, string][] = [
 ]
 export function providerName(p: Provider) {
   const n = p.provider_name.trim()
+  if (esCanal(p)) return `${n.replace(/ (amazon|apple tv) channel$/i, '').trim()} (canal de pago en ${/amazon/i.test(n) ? 'Prime' : 'Apple TV'})`
+  if (esNetflix(p)) return 'Netflix'
+  if (esPrime(p)) return 'Prime Video'
+  if (/^amazon video/i.test(n)) return 'Prime Video (de pago)'
   return NICE_NAMES.find(([re]) => re.test(n))?.[1] ?? n
 }
 
@@ -287,13 +306,16 @@ export function uniqueProviders(list?: Provider[]) {
 
 /* ----------------------------- Utilidades ----------------------------- */
 
+/** Nota con un decimal y coma: 7,6 */
+export const nota = (n: number) => n.toFixed(1).replace('.', ',')
+
 export const year = (date?: string) => (date ? date.slice(0, 4) : '')
 
 export function runtimeText(min?: number | null) {
   if (!min) return ''
   const h = Math.floor(min / 60)
   const m = min % 60
-  return h ? `${h} h ${m} min` : `${m} min`
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`
 }
 
 export function dateES(date?: string) {

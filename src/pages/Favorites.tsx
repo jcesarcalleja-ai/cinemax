@@ -8,10 +8,10 @@ import type { Movie } from '../lib/types'
 
 type Sort = 'recientes' | 'titulo' | 'anio' | 'nota'
 const SORTS: { id: Sort; label: string }[] = [
-  { id: 'recientes', label: 'Añadidas' },
+  { id: 'recientes', label: 'Últimas guardadas' },
   { id: 'titulo', label: 'Título' },
   { id: 'anio', label: 'Año' },
-  { id: 'nota', label: 'Puntuación' },
+  { id: 'nota', label: 'Mejor nota' },
 ]
 
 // Se recuerda mientras la app está abierta: al volver de una ficha, la lista sigue en el mismo orden
@@ -46,12 +46,12 @@ export default function Favorites() {
           <div className="flex h-20 w-20 items-center justify-center rounded-full bg-surface-2">
             <HeartIcon width={36} height={36} className="text-brand" />
           </div>
-          <h2 className="mt-5 text-lg font-bold">Tu lista está vacía</h2>
+          <h2 className="mt-5 text-lg font-bold">Aún no has guardado ninguna película</h2>
           <p className="mt-2 text-sm text-muted">
-            Pulsa «Mi lista» en cualquier película para guardarla aquí. Se queda guardada en este iPhone.
+            Cuando veas una que te apetezca, toca «Guardar» o «+ Mi lista» y la tendrás aquí.
           </p>
           <Link to="/" className="pressable mt-6 rounded-md bg-brand px-6 py-2.5 font-semibold">
-            Descubrir películas
+            Buscar una peli
           </Link>
         </div>
       ) : (
@@ -67,7 +67,7 @@ export default function Favorites() {
                   ultimoOrden = s.id
                   setSort(s.id)
                 }}
-                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium ${sort === s.id ? 'border-white bg-white text-black' : 'border-line text-neutral-300'}`}
+                className={`h-11 shrink-0 rounded-full border px-4 text-[15px] font-medium ${sort === s.id ? 'border-white bg-white text-black' : 'border-line text-neutral-300'}`}
               >
                 {s.label}
               </button>
@@ -78,8 +78,8 @@ export default function Favorites() {
               <div key={m.id} className="animate-fade-in relative">
                 <Link to={`/pelicula/${m.id}`} className={`pressable block ${editing ? 'pointer-events-none' : ''}`}>
                   <Poster path={m.poster_path} title={m.title} sizes="(max-width: 640px) 32vw, 210px" />
-                  <p className="mt-1.5 line-clamp-1 text-xs font-medium">{m.title}</p>
-                  <p className="text-[11px] text-muted">{year(m.release_date)}</p>
+                  <p className="mt-1.5 line-clamp-2 text-[13px] leading-tight font-medium">{m.title}</p>
+                  <p className="text-[13px] text-neutral-400">{year(m.release_date)}</p>
                 </Link>
                 {editing && (
                   <button

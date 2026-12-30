@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Fila } from '../components/Fila'
 import { MovieRow } from '../components/MovieRow'
 import { Rejilla } from '../components/Rejilla'
-import { Selector } from '../components/Selector'
+import { QuitarFiltros, Selector } from '../components/Selector'
 import { DURACIONES, generosDe, NOTAS, pasa, plataformasDe } from '../lib/filtros'
 import { usePerfil, useVistas, vistasAhora } from '../store/gustos'
 
@@ -46,9 +46,8 @@ export default function ParaTi() {
       <div className="pt-safe px-4">
         <h1 className="pt-6 text-2xl font-extrabold tracking-tight">Para ti</h1>
         {perfil ? (
-          <p className="mt-1 text-xs text-muted">
-            A partir de {vistas.size} películas y las series que has visto en Netflix y Prime Video. Lo que ya
-            has visto no se recomienda: toca el ✓ de un cartel si ya la viste.
+          <p className="mt-1 text-sm text-neutral-400">
+            Elegidas según las {vistas.size} películas y las series que has visto. Si ya has visto alguna, toca «¿Vista?».
             <span className="mt-1 block">
               {todas.length.toLocaleString('es-ES')} recomendaciones · actualizadas el{' '}
               {new Date(perfil.creado + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}, se renuevan solas cada día
@@ -56,24 +55,19 @@ export default function ParaTi() {
           </p>
         ) : (
           <p className="mt-2 text-sm text-neutral-300">
-            Todavía no has activado tus recomendaciones en este dispositivo.{' '}
+            Aquí saldrán películas elegidas para ti.{' '}
             <Link to="/perfil" className="font-semibold text-red-300 underline">
-              Activarlas en Perfil
+              Actívalas en Perfil
             </Link>
           </p>
         )}
       </div>
 
       {perfil && (
-        <div className="pt-safe sticky top-0 z-30 mb-3 bg-bg/90 backdrop-blur-xl">
+        <div className="pt-safe sticky top-0 z-30 mb-3 border-b border-white/10 bg-bg">
           <Fila id="filtros" className="gap-2 px-4 py-3">
             {activo && (
-              <button
-                onClick={() => setParams({}, { replace: true })}
-                className="pressable shrink-0 rounded-full border border-white bg-white px-3.5 py-1.5 text-sm font-semibold text-black"
-              >
-                ✕ Quitar filtros
-              </button>
+              <QuitarFiltros onClick={() => setParams({}, { replace: true })} />
             )}
             {selector('genero', 'Género', generos)}
             {selector('nota', 'Nota', NOTAS)}
@@ -89,13 +83,13 @@ export default function ParaTi() {
         <div className="px-4">
           <p className="mb-3 text-[13px] text-neutral-300">
             {lista.length === 1 ? '1 película' : `${lista.length} películas`}
-            {!f.orden && lista.length > 1 && ', primero las que más te pegan'}
+            {!f.orden && lista.length > 1 && '. Primero, las que más te pueden gustar.'}
           </p>
           {lista.length === 0 && (
             <p className="py-14 text-center text-muted">
-              Ninguna recomendación cumple todo eso.
+              No hay ninguna película así.
               <br />
-              Prueba a quitar algún filtro.
+              Quita algún filtro.
             </p>
           )}
           <Rejilla clave={`parati?${params}`} lista={lista} />

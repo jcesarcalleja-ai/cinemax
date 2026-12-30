@@ -3,9 +3,12 @@ import { Link, useSearchParams } from 'react-router'
 import { ErrorBox } from '../components/Layout'
 import { CloseIcon, PlayIcon, SearchIcon } from '../components/Icons'
 import { Fila } from '../components/Fila'
+import { Selector } from '../components/Selector'
 import { Poster } from '../components/Poster'
 import { useDebounced } from '../hooks/useAsync'
 import { isPlayable, STREAMS } from '../data/streams'
+import { EtiquetaVista } from '../components/BotonVista'
+import { useVistas } from '../store/gustos'
 import { GENRES } from '../lib/genres'
 import { api, year as yearOf } from '../lib/tmdb'
 import type { Movie, Paged } from '../lib/types'
@@ -25,6 +28,7 @@ export default function Search() {
   const spanish = params.get('espanol') === '1'
   const q = useDebounced(text.trim(), 400)
 
+  const vistas = useVistas()
   const [movies, setMovies] = useState<Movie[]>([])
   // La página vuelve a 1 en cuanto cambia cualquier filtro
   const filterKey = `${q}|${genre}|${year}|${onlyCinemax}|${free}|${spanish}`
@@ -34,7 +38,10 @@ export default function Search() {
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string>()
+  const [intento, setIntento] = useState(0)
   const sentinel = useRef<HTMLDivElement>(null)
+  /** Última página que ha llegado bien: hasta entonces no se pide la siguiente (si no, se saltaban páginas) */
+  const recibida = useRef({ key: '', page: 0 })
 
   const setParam = (k: string, v?: string | number) => {
     const next = new URLSearchParams(params)
@@ -63,6 +70,7 @@ export default function Search() {
     req
       .then((r) => {
         if (!alive) return
+        recibida.current = { key: filterKey, page }
         // El buscador de TMDB no filtra por género ni por estos filtros: lo hacemos aquí
         const results = r.results.filter(
           (m) =>
@@ -83,7 +91,7 @@ export default function Search() {
     return () => {
       alive = false
     }
-  }, [q, genre, year, page, onlyCinemax, free, spanish])
+  }, [q, genre, year, page, onlyCinemax, free, spanish, intento]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Carga infinita
   useEffect(() => {
@@ -91,13 +99,14 @@ export default function Search() {
     if (!el) return
     const io = new IntersectionObserver(
       ([e]) => {
-        if (e.isIntersecting && !loading && page < totalPages) setPage(page + 1)
+        const r = recibida.current
+        if (e.isIntersecting && r.key === filterKey && r.page === page && page < totalPages) setPage(page + 1)
       },
       { rootMargin: '600px' },
     )
     io.observe(el)
     return () => io.disconnect()
-  }, [loading, page, totalPages]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loading, page, totalPages, filterKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const heading = q
     ? `Resultados para «${q}»`
@@ -111,11 +120,11 @@ export default function Search() {
             ? 'Resultados'
             : 'Explora el catálogo'
   const chip = (on: boolean) =>
-    `pressable shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${on ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-neutral-300'}`
+    `pressable flex h-11 shrink-0 items-center rounded-full border px-4 text-[15px] font-medium transition-colors ${on ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-neutral-300'}`
 
   return (
     <div>
-      <div className="pt-safe sticky top-0 z-30 bg-bg/90 backdrop-blur-xl">
+      <div className="pt-safe sticky top-0 z-30 border-b border-white/10 bg-bg">
         <div className="px-4 pt-3 pb-2">
           <h1 className="mb-3 text-2xl font-extrabold tracking-tight">Buscar</h1>
           <label className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2.5 ring-brand/60 focus-within:ring-2">
@@ -141,18 +150,7 @@ export default function Search() {
 
         {/* Filtros */}
         <Fila id="filtros" className="gap-2 px-4 pb-3">
-          <select
-            value={year ?? ''}
-            onChange={(e) => setParam('anio', e.target.value || undefined)}
-            className={`shrink-0 appearance-none rounded-full border px-3.5 py-1.5 text-sm font-medium ${year ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-white'}`}
-          >
-            <option value="">Año ▾</option>
-            {YEARS.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <Selector nombre="Año" valor={year ? String(year) : ''} opciones={YEARS.map((y) => [String(y), String(y)])} onChange={(v) => setParam('anio', v || undefined)} />
           <button onClick={() => setParam('cinemax', onlyCinemax ? undefined : '1')} className={chip(onlyCinemax)}>
             ▶ En CINEMAX
           </button>
@@ -162,9 +160,6 @@ export default function Search() {
           <button onClick={() => setParam('espanol', spanish ? undefined : '1')} className={chip(spanish)}>
             Cine español
           </button>
-          <Link to="/marvel" className={chip(false)}>
-            Marvel
-          </Link>
           {GENRES.map((g) => (
             <button
               key={g.id}
@@ -174,13 +169,16 @@ export default function Search() {
               {g.name}
             </button>
           ))}
+          <Link to="/marvel" className={chip(false)}>
+            Marvel
+          </Link>
         </Fila>
       </div>
 
       <div className="px-4 pt-2">
         <h2 className="mb-3 text-[15px] font-semibold text-neutral-300">{heading}</h2>
         {free && (
-          <p className="-mt-2 mb-3 text-[11px] text-muted">
+          <p className="-mt-2 mb-3 text-[13px] text-neutral-400">
             {q
               ? 'El filtro «Gratis» no se aplica al buscar por título: entra en la ficha para ver dónde está gratis.'
               : 'Según JustWatch (vía TMDB): RTVE Play, Pluto TV, Rakuten TV gratis, Plex… Se abren en su plataforma.'}
@@ -188,7 +186,7 @@ export default function Search() {
         )}
 
         {error && movies.length === 0 ? (
-          <ErrorBox message={error} onRetry={() => setPage(1)} />
+          <ErrorBox message={error} onRetry={() => setIntento(intento + 1)} />
         ) : !loading && movies.length === 0 ? (
           <p className="py-16 text-center text-muted">
             No hemos encontrado películas.
@@ -202,24 +200,37 @@ export default function Search() {
                 <div className="relative">
                   <Poster path={m.poster_path} title={m.title} sizes="(max-width: 640px) 32vw, 210px" />
                   {isPlayable(m.id) ? (
-                    <span className="absolute top-1.5 left-1.5 flex items-center gap-0.5 rounded bg-brand px-1 py-0.5 text-[9px] font-bold tracking-wide shadow">
-                      <PlayIcon width={9} height={9} /> VER
+                    <span className="absolute top-1.5 left-1.5 flex items-center gap-0.5 rounded bg-brand px-1 py-0.5 text-xs font-bold shadow">
+                      <PlayIcon width={11} height={11} /> Ver
                     </span>
                   ) : (
                     free &&
                     !q && (
-                      <span className="absolute top-1.5 left-1.5 rounded bg-white px-1 py-0.5 text-[9px] font-bold tracking-wide text-black shadow">
-                        GRATIS
+                      <span className="absolute top-1.5 left-1.5 rounded bg-white px-1 py-0.5 text-xs font-bold text-black shadow">
+                        Gratis
                       </span>
                     )
                   )}
+                  {vistas.has(m.id) && (
+                    <span className="absolute top-1.5 right-1.5">
+                      <EtiquetaVista vista />
+                    </span>
+                  )}
                 </div>
-                <p className="mt-1.5 line-clamp-1 text-xs font-medium">{m.title}</p>
-                <p className="text-[11px] text-muted">{yearOf(m.release_date)}</p>
+                <p className="mt-1.5 line-clamp-2 text-[13px] leading-tight font-medium">{m.title}</p>
+                <p className="text-[13px] text-neutral-400">{yearOf(m.release_date)}</p>
               </Link>
             ))}
             {loading &&
               Array.from({ length: 9 }).map((_, i) => <div key={i} className="skeleton aspect-[2/3] rounded-md" />)}
+          </div>
+        )}
+        {error && movies.length > 0 && (
+          <div className="py-5 text-center">
+            <p className="text-sm text-neutral-300">No se han podido cargar más.</p>
+            <button onClick={() => setIntento(intento + 1)} className="pressable mt-2 h-11 rounded-md bg-brand px-5 font-semibold">
+              Reintentar
+            </button>
           </div>
         )}
         <div ref={sentinel} className="h-4" />

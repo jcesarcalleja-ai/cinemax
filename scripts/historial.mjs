@@ -66,7 +66,7 @@ const out = await pool([...seen.values()], 12, async (e) => {
     if (other?.exacto) { hit = other; tipo = tipo === 'serie' ? 'peli' : 'serie' }
   }
   const r = hit?.r
-  return { ...e, tipo, id: r?.id ?? null, tmdb: r && (r.title ?? r.name), anio: r && (r.release_date ?? r.first_air_date)?.slice(0, 4), exacto: !!hit?.exacto, dudas: hit?.dudas }
+  return { ...e, tipo, id: r?.id ?? null, tmdb: r && (r.title ?? r.name), anio: r && (r.release_date ?? r.first_air_date)?.slice(0, 4), votos: r?.vote_count, exacto: !!hit?.exacto, dudas: hit?.dudas }
 })
 writeFileSync('privado/vistas.json', JSON.stringify(out, null, 1))
 const bad = out.filter((e) => !e.id && !e.omitida)
@@ -75,3 +75,4 @@ console.log(`Total ${out.length} · identificadas ${out.filter((e) => e.id).leng
 console.log('\nSIN IDENTIFICAR:', bad.map(line).join(' | '))
 console.log('\nAPROXIMADAS:', out.filter((e) => e.id && !e.exacto).map(line).join(' | '))
 console.log('\nVARIAS CON EL MISMO TÍTULO:', out.filter((e) => e.dudas).map((e) => line(e) + ' visto ' + e.fecha.slice(0, 4)).join(' | '))
+console.log(String.fromCharCode(10) + 'POCO CONOCIDAS, REVISAR (menos de 100 votos):', out.filter((e) => e.tipo === 'peli' && e.votos < 100).map(line).join(' | '))
