@@ -12,8 +12,8 @@ import {
   backdropSrc,
   bestOverview,
   esCanal,
-  esNetflix,
-  esPrime,
+  esMiPlataforma,
+  tieneBuscador,
   nota,
   logoSrc,
   pickTrailers,
@@ -94,9 +94,9 @@ export default function MovieDetail() {
   const adsList = uniqueProviders(providers?.ads).filter((p) => !freeList.some((f) => f.provider_id === p.provider_id))
   // Los canales que se pagan aparte se separan antes de agrupar nombres: si no, se confunden con la suscripción
   const planas = providers?.flatrate ?? []
-  const mias = uniqueProviders(planas.filter((p) => esNetflix(p) || esPrime(p)))
+  const mias = uniqueProviders(planas.filter(esMiPlataforma))
   const canales = planas.filter(esCanal)
-  const otras = uniqueProviders(planas.filter((p) => !esNetflix(p) && !esPrime(p) && !esCanal(p)))
+  const otras = uniqueProviders(planas.filter((p) => !esMiPlataforma(p) && !esCanal(p)))
   // Reproducción dentro de CINEMAX (solo fuentes autorizadas)
   const stream = getStream(m.id)
   const resume = isResumable(progress) ? progress : undefined
@@ -386,10 +386,11 @@ function Badge({ children, strong }: { children: ReactNode; strong?: boolean }) 
   )
 }
 
-/** Lo primero de la ficha: dónde verla, empezando por lo que ya paga (Netflix y Prime Video) */
+/** Lo primero de la ficha: dónde verla, empezando por lo que ya paga */
 function DondeVerla({ providers, title, estrenada }: { providers?: WatchProviders; title: string; estrenada: boolean }) {
   const planas = providers?.flatrate ?? []
-  const mias = [planas.find(esNetflix), planas.find(esPrime)].filter((p) => p !== undefined)
+  // Una por plataforma: a veces viene repetida (con y sin anuncios)
+  const mias = planas.filter(esMiPlataforma).filter((p, i, a) => a.findIndex((x) => providerName(x) === providerName(p)) === i)
   const libre = providers?.free?.[0]
   const anuncios = providers?.ads?.[0]
   const gratis = libre ?? anuncios
@@ -404,7 +405,9 @@ function DondeVerla({ providers, title, estrenada }: { providers?: WatchProvider
       <div className="mt-4 space-y-2">
         {mias.map((p) => abrir(p, `Ver en ${providerName(p)}`))}
         <p className="text-center text-[13px] text-neutral-300">
-          Incluida en tu suscripción. Se abre la búsqueda: toca la película.
+          Incluida en tu suscripción.{' '}
+          {mias.some(tieneBuscador) && 'Se abre la búsqueda: toca la película.'}
+          {mias.filter((p) => !tieneBuscador(p)).map((p) => ` En ${providerName(p)} se abre una página con el enlace: baja y toca su icono.`)}
           {gratis && ` También gratis en ${providerName(gratis)}.`}
         </p>
       </div>
@@ -420,9 +423,9 @@ function DondeVerla({ providers, title, estrenada }: { providers?: WatchProvider
   const canal = planas.find(esCanal)
   const alquiler = !!providers?.rent?.length
   const [titular, detalle, accion] = otra
-    ? ['No está en Netflix ni en Prime Video', `Está en ${providerName(otra)}, con otra suscripción`, 'Ver opciones']
+    ? ['No está en tus plataformas', /ficción total/i.test(otra.provider_name) ? 'Está en Movistar Plus+, en el paquete Ficción Total' : `Está en ${providerName(otra)}, con otra suscripción`, 'Ver opciones']
     : canal
-      ? ['No está incluida en Netflix ni en Prime Video', `Está en ${providerName(canal)}. Es un canal que se paga aparte`, 'Ver opciones']
+      ? ['No está incluida en tus plataformas', `Está en ${providerName(canal)}. Es un canal que se paga aparte`, 'Ver opciones']
       : alquiler || providers?.buy?.length
         ? ['Solo de pago: se alquila o se compra', '', alquiler ? 'Ver dónde alquilarla' : 'Ver dónde comprarla']
         : [estrenada ? 'Ahora mismo no se puede ver online en España' : 'Todavía no se ha estrenado', '', '']

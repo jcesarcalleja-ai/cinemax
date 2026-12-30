@@ -10,9 +10,9 @@ declare const __TMDB_API__: string
 const KEY = 'cinemax:gustos:v1'
 const CADA = 6 * 60 * 60 * 1000 // se recalculan solas cada madrugada; se mira si hay nuevas cada 6 horas
 
-export type Plataforma = 'netflix' | 'prime' | 'disney' | 'hbo' | 'gratis'
+export type Plataforma = 'netflix' | 'prime' | 'hbo' | 'movistar' | 'disney' | 'gratis'
 /** min: duración; en: plataformas en España donde está incluida; ult y veces: cuándo la viste por última vez y cuántas; n: nota corregida por número de votos;
-    s: saga (todo el Universo Marvel cuenta como una); mt: cuándo la marcaste en la app, si no se sabe cuándo la viste */
+    s: saga; mt: cuándo la marcaste en la app, si no se sabe cuándo la viste */
 export type Recomendada = Movie & { motivo?: string; min?: number; en?: Plataforma[]; ult?: string; veces?: number; n?: number; s?: number | string; mt?: number }
 export interface Fila {
   id: string

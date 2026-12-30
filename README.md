@@ -71,6 +71,9 @@ node scripts/preparar.mjs           # guarda lo visto en el almacén privado
 node scripts/recomendar.mjs --ver   # recalcula y publica ya (opcional: si no, se hace solo de madrugada)
 ```
 
+Las suscripciones que se tienen están en `src/data/plataformas.json` (`"mia": true`); lo usan la app y el cálculo. Los géneros que casi nunca
+apetecen se eligen en Perfil (`src/store/apagados.ts`; de serie, animación) y solo salen si se pide ese género.
+
 Las películas marcadas en la app con «Ya la he visto» se guardan en KV (`/marcas` del Worker) y `recomendar.mjs` las tiene en
 cuenta. Para hacer pruebas, usar un código inventado con una copia del perfil, nunca el real.
 

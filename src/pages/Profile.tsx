@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { Logo } from '../components/Layout'
 import { ShareIcon } from '../components/Icons'
 import { nota } from '../lib/tmdb'
-import { genreName } from '../lib/genres'
+import { GENRES, genreName } from '../lib/genres'
+import { alternarApagado, useApagados } from '../store/apagados'
 import { clearFavorites, useFavorites } from '../store/favorites'
 import { activarGustos, borrarGustos, usePerfil, useVistas } from '../store/gustos'
 import { clearProgress, useContinueWatching } from '../store/progress'
@@ -53,7 +54,9 @@ export default function Profile() {
         <p className="mt-1 text-center text-sm text-neutral-400">Mi lista se guarda solo en este iPhone. Lo que has visto y tus recomendaciones también se guardan en internet, protegidos con tu clave.</p>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <Apagados />
+
+      <div className="mt-5 grid grid-cols-3 gap-2">
         <Stat value={String(favs.length)} label="En mi lista" />
         <Stat value={avg ? nota(avg) : '–'} label="Nota media" />
         <Stat value={topGenres[0] ?? '–'} label="Lo que más guardas" small />
@@ -130,6 +133,36 @@ export default function Profile() {
         </a>
       </Card>
     </div>
+  )
+}
+
+/** Géneros que no se proponen, salvo que se pidan a propósito */
+function Apagados() {
+  const perfil = usePerfil()
+  const apagados = useApagados()
+  if (!perfil) return null
+  return (
+    <Card title="Lo que casi nunca me apetece">
+      <p className="text-sm text-neutral-300">
+        Toca un género para que no te lo proponga. Si un día te apetece, elige ese género en Inicio o en Para ti y saldrá.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {GENRES.map((g) => {
+          const no = apagados.includes(g.id)
+          return (
+            <button
+              key={g.id}
+              onClick={() => alternarApagado(g.id)}
+              aria-pressed={no}
+              className={`pressable h-11 rounded-full border px-4 text-[15px] font-medium ${no ? 'border-brand bg-brand' : 'border-line bg-surface-2'}`}
+            >
+              {no && '✕ '}
+              {g.id === 16 ? 'Dibujos y anime' : g.name}
+            </button>
+          )
+        })}
+      </div>
+    </Card>
   )
 }
 

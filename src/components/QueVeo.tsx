@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useAsync } from '../hooks/useAsync'
-import { DURACIONES, esMia, generosDe, haceAnios, haceTexto, pasa, plataformasDe, type Filtros } from '../lib/filtros'
+import { DURACIONES, dondeIncluida, generosDe, haceAnios, haceTexto, pasa, plataformasDe, type Filtros } from '../lib/filtros'
 import { genreName } from '../lib/genres'
 import { api, nota, posterSrc, runtimeText, sinopsisES, year } from '../lib/tmdb'
+import { apetece, useApagados } from '../store/apagados'
 import { toggleFavorite, useIsFavorite } from '../store/favorites'
 import { marcarVista, useHistorial, usePerfil, useVistas, type Recomendada } from '../store/gustos'
 import { Fila } from './Fila'
@@ -14,7 +15,7 @@ import { Selector } from './Selector'
 type Modo = 'nueva' | 'volver'
 interface Estado {
   modo: Modo
-  /** en: «mias» (Netflix o Prime) de serie; '' es «Cualquier sitio» */
+  /** en: «mias» (las que ya paga) de serie; '' es «Cualquier sitio» */
   f: Filtros
   /** La película que se está enseñando: no cambia sola aunque lleguen recomendaciones nuevas */
   actual?: number
@@ -64,8 +65,8 @@ const paraRepetir = (m: Recomendada) =>
   (m.ult ? haceAnios(m.ult) >= 2 : !m.mt || Date.now() - m.mt > 2 * 31557600000) && m.vote_average >= 6 && Number(year(m.release_date)) >= 2000
 
 function dondeEsta(m: Recomendada) {
-  if (esMia(m)) return { mia: true, texto: `En ${[m.en!.includes('netflix') && 'Netflix', m.en!.includes('prime') && 'Prime Video'].filter(Boolean).join(' y ')}` }
-  const otras = [m.en?.includes('disney') && 'Disney+', m.en?.includes('hbo') && 'HBO Max'].filter(Boolean)
+  const { mias, otras } = dondeIncluida(m)
+  if (mias.length) return { mia: true, texto: `En ${new Intl.ListFormat('es').format(mias)}` }
   if (m.en?.includes('gratis')) return { mia: false, texto: 'Gratis, en otra plataforma' }
   return { mia: false, texto: otras.length ? `En ${otras.join(' y ')} · otra suscripción` : 'No está en tus plataformas' }
 }
@@ -75,6 +76,7 @@ export function QueVeo() {
   const perfil = usePerfil()
   const vistas = useVistas()
   const historial = useHistorial()
+  const apagados = useApagados()
   const [estado, setEstado] = useState(recordado)
   const cambia = (e: Partial<Estado>) => {
     recordado = { ...recordado, ...e }
@@ -97,7 +99,7 @@ export function QueVeo() {
     [modo, perfil, vistas, historial],
   )
   // Se baraja entre las que más encajan, no entre todas. Al descartar una, entra la siguiente que más encaja.
-  const cumplen = useMemo(() => base.filter((m) => pasa(m, f)), [base, f])
+  const cumplen = useMemo(() => base.filter((m) => pasa(m, f) && apetece(m, apagados, f.genero)), [base, f, apagados])
   const lista = useMemo(() => {
     const no = new Set(fuera)
     const porSaga = new Map<number | string, number>()
@@ -112,7 +114,7 @@ export function QueVeo() {
       .slice(0, 120)
       .sort((a, b) => azar(a.id) - azar(b.id))
   }, [cumplen, fuera, modo])
-  const m = (actual && !fuera.includes(actual) && base.find((x) => x.id === actual)) || lista[0]
+  const m = (actual && !fuera.includes(actual) && cumplen.find((x) => x.id === actual)) || lista[0]
   const siguiente = lista.find((x) => x.id !== m?.id)
   useEffect(() => {
     if (m && m.id !== actual) cambia({ actual: m.id })
@@ -125,10 +127,13 @@ export function QueVeo() {
     if (m || cumplen.length) return undefined
     return (Object.keys(NOMBRES) as FiltroTarjeta[])
       .filter((k) => f[k])
-      .map((k) => ({ k, n: base.filter((x) => pasa(x, { ...f, [k]: '' })).length }))
+      .map((k) => {
+        const sin = { ...f, [k]: '' }
+        return { k, n: base.filter((x) => pasa(x, sin) && apetece(x, apagados, sin.genero)).length }
+      })
       .sort((a, b) => b.n - a.n)
       .find((x) => x.n > 0)
-  }, [m, cumplen, base, f])
+  }, [m, cumplen, base, f, apagados])
 
   return (
     <section className="px-4 pt-[calc(var(--safe-top)+62px)]">

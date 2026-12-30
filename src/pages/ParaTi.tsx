@@ -5,6 +5,8 @@ import { MovieRow } from '../components/MovieRow'
 import { Rejilla } from '../components/Rejilla'
 import { QuitarFiltros, Selector } from '../components/Selector'
 import { DURACIONES, generosDe, NOTAS, pasa, plataformasDe } from '../lib/filtros'
+import { genreName } from '../lib/genres'
+import { apetece, useApagados } from '../store/apagados'
 import { usePerfil, useVistas, vistasAhora } from '../store/gustos'
 
 const FILTROS = ['genero', 'nota', 'anio', 'en', 'dura', 'orden'] as const
@@ -13,6 +15,7 @@ type Filtro = (typeof FILTROS)[number]
 export default function ParaTi() {
   const perfil = usePerfil()
   const vistas = useVistas()
+  const apagados = useApagados()
   // Las vistas al entrar no se muestran. Las que marques ahora siguen a la vista (por si te equivocas) hasta que salgas.
   const [ocultas] = useState(vistasAhora)
   // Los filtros viven en la dirección: al volver de una ficha siguen puestos
@@ -27,7 +30,7 @@ export default function ParaTi() {
   }, [perfil])
   const generos = useMemo(() => generosDe(todas), [todas])
 
-  const lista = todas.filter((m) => !ocultas.has(m.id) && pasa(m, f))
+  const lista = todas.filter((m) => !ocultas.has(m.id) && pasa(m, f) && apetece(m, apagados, f.genero))
   if (f.orden === 'nota') lista.sort((a, b) => b.vote_average - a.vote_average)
   if (f.orden === 'nuevas') lista.sort((a, b) => b.release_date.localeCompare(a.release_date))
 
@@ -51,6 +54,12 @@ export default function ParaTi() {
             <span className="mt-1 block">
               {todas.length.toLocaleString('es-ES')} recomendaciones · actualizadas el{' '}
               {new Date(perfil.creado + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}, se renuevan solas cada día
+            </span>
+            <span className="mt-1 block">
+              {apagados.length > 0 && `Sin ${new Intl.ListFormat('es').format(apagados.map((g) => genreName(g).toLowerCase()))}, salvo que elijas ese género. `}
+              <Link to="/perfil" className="-my-3 inline-block py-3 font-semibold text-red-300 underline">
+                {apagados.length > 0 ? 'Cambiar' : 'Quitar géneros que no me apetecen'}
+              </Link>
             </span>
           </p>
         ) : (
@@ -102,7 +111,7 @@ export default function ParaTi() {
             key={x.id}
             title={x.titulo}
             subtitle={x.sub}
-            movies={x.id === 'repetidas' ? x.pelis : x.pelis.filter((m) => !ocultas.has(m.id))}
+            movies={x.id === 'repetidas' ? x.pelis : x.pelis.filter((m) => !ocultas.has(m.id) && apetece(m, apagados))}
             size={x.id === 'top' ? 'lg' : 'md'}
             marcable={x.id !== 'repetidas'}
           />

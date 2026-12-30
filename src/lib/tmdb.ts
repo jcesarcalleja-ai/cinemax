@@ -1,3 +1,4 @@
+import plataformas from '../data/plataformas.json'
 import type { Movie, MovieDetails, Paged, Video } from './types'
 
 // Las peticiones a TMDB pasan por nuestro intermediario gratuito (Cloudflare Workers, carpeta worker/):
@@ -51,8 +52,6 @@ const list = (path: string, extra: Record<string, string | number> = {}) =>
 export const api = {
   trending: () => list('trending/movie/week'),
   popular: () => list('movie/popular'),
-  nowPlaying: () => list('movie/now_playing'),
-  upcoming: () => list('movie/upcoming'),
   topRated: () => list('movie/top_rated'),
   byGenre: (genreId: number) =>
     list('discover/movie', { with_genres: genreId, sort_by: 'popularity.desc', 'vote_count.gte': 300 }),
@@ -254,7 +253,7 @@ const SEARCH_URLS: [RegExp, (q: string) => string][] = [
   [/^amazon prime video|^amazon video/i, (q) => `https://www.primevideo.com/search?phrase=${q}`],
   [/^apple tv/i, (q) => `https://tv.apple.com/es/search?term=${q}`],
   [/^rakuten/i, (q) => `https://www.rakuten.tv/es/search?q=${q}`],
-  [/^movistar/i, (q) => `https://ver.movistarplus.es/busqueda?q=${q}`],
+  [/^movistar/i, (q) => `https://www.movistarplus.es/buscador?q=${q}`],
   [/^rtve/i, (q) => `https://www.rtve.es/play/buscador/?q=${q}`],
   [/^atres/i, (q) => `https://www.atresplayer.com/buscador/?q=${q}`],
   [/^pluto/i, (q) => `https://pluto.tv/es/search/details/?query=${q}`],
@@ -265,10 +264,11 @@ const SEARCH_URLS: [RegExp, (q: string) => string][] = [
 
 /** Canales que se contratan aparte dentro de Prime Video o Apple TV: no van incluidos en la suscripción */
 export const esCanal = (p: Provider) => /(amazon|apple tv) channel$/i.test(p.provider_name.trim())
-const NETFLIX = [8, 1796]
-const PRIME = [9, 119, 2100]
-export const esNetflix = (p: Provider) => NETFLIX.includes(p.provider_id)
-export const esPrime = (p: Provider) => PRIME.includes(p.provider_id)
+const conocida = (p: Provider) => plataformas.find((x) => x.tmdb.includes(p.provider_id))
+/** Incluida en una suscripción que ya paga */
+export const esMiPlataforma = (p: Provider) => !!conocida(p)?.mia
+/** ¿Su enlace abre la búsqueda en la plataforma? Si no, abre la página con los enlaces directos */
+export const tieneBuscador = (p: Provider) => !esCanal(p) && SEARCH_URLS.some(([re]) => re.test(p.provider_name.trim()))
 
 export function watchUrl(p: Provider, title: string, fallback?: string) {
   if (esCanal(p)) return fallback
@@ -287,8 +287,8 @@ const NICE_NAMES: [RegExp, string][] = [
 export function providerName(p: Provider) {
   const n = p.provider_name.trim()
   if (esCanal(p)) return `${n.replace(/ (amazon|apple tv) channel$/i, '').trim()} (canal de pago en ${/amazon/i.test(n) ? 'Prime' : 'Apple TV'})`
-  if (esNetflix(p)) return 'Netflix'
-  if (esPrime(p)) return 'Prime Video'
+  const c = conocida(p)
+  if (c) return c.nombre
   if (/^amazon video/i.test(n)) return 'Prime Video (de pago)'
   return NICE_NAMES.find(([re]) => re.test(n))?.[1] ?? n
 }

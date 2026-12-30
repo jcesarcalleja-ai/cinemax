@@ -1,0 +1,7 @@
+[
+  { "id": "netflix", "nombre": "Netflix", "tmdb": [8, 1796], "mia": true },
+  { "id": "prime", "nombre": "Prime Video", "tmdb": [9, 119, 2100], "mia": true },
+  { "id": "hbo", "nombre": "HBO Max", "tmdb": [384, 1899], "mia": true },
+  { "id": "movistar", "nombre": "Movistar Plus+", "tmdb": [2241], "mia": true },
+  { "id": "disney", "nombre": "Disney+", "tmdb": [337], "mia": false }
+]

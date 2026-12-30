@@ -1,12 +1,10 @@
 import type { Plataforma, Recomendada } from '../store/gustos'
+import plataformas from '../data/plataformas.json'
 import { GENRES } from './genres'
 import { year } from './tmdb'
 
 export const PLATAFORMAS: [Plataforma, string][] = [
-  ['netflix', 'Netflix'],
-  ['prime', 'Prime Video'],
-  ['disney', 'Disney+'],
-  ['hbo', 'HBO Max'],
+  ...plataformas.map((p) => [p.id, p.nombre] as [Plataforma, string]),
   ['gratis', 'Gratis'],
 ]
 export const NOTAS: [string, string][] = [['8', '8 o más'], ['7.5', '7,5 o más'], ['7', '7 o más'], ['6.5', '6,5 o más'], ['6', '6 o más']]
@@ -15,8 +13,14 @@ export const HACE: [string, string][] = [['0-1', 'Este último año'], ['1-3', '
 
 export type Filtros = Partial<Record<'genero' | 'nota' | 'anio' | 'en' | 'dura' | 'hace' | 'orden', string>>
 
-/** Está en alguna de las plataformas que ya paga: Netflix o Prime Video */
-export const esMia = (m: Recomendada) => !!m.en?.some((x) => x === 'netflix' || x === 'prime')
+/** Las que ya paga están marcadas con «mia» en data/plataformas.json */
+const MIAS = new Set<string>(plataformas.filter((p) => p.mia).map((p) => p.id))
+export const esMia = (m: Recomendada) => !!m.en?.some((x) => MIAS.has(x))
+/** Nombres de las plataformas donde está incluida, separadas en las suyas y las demás */
+export const dondeIncluida = (m: Recomendada) => {
+  const en = plataformas.filter((p) => m.en?.includes(p.id as Plataforma))
+  return { mias: en.filter((p) => p.mia).map((p) => p.nombre), otras: en.filter((p) => !p.mia).map((p) => p.nombre) }
+}
 
 /** Años (con decimales) desde una fecha */
 export const haceAnios = (fecha: string) => (Date.now() - Date.parse(fecha)) / 31557600000
@@ -52,6 +56,6 @@ export function pasa(m: Recomendada, f: Filtros) {
 export const generosDe = (lista: Recomendada[]): [string, string][] =>
   GENRES.filter((g) => lista.some((m) => m.genre_ids?.includes(g.id))).map((g) => [String(g.id), g.name])
 export const plataformasDe = (lista: Recomendada[]): [string, string][] => [
-  ...(lista.some(esMia) ? ([['mias', 'Netflix o Prime']] as [string, string][]) : []),
+  ...(lista.some(esMia) ? ([['mias', 'Mis plataformas']] as [string, string][]) : []),
   ...PLATAFORMAS.filter(([k]) => lista.some((m) => m.en?.includes(k))),
 ]

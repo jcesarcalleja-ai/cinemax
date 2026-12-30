@@ -1,7 +1,7 @@
 // Calcula las recomendaciones de «Para ti» y las publica. Se ejecuta solo cada día (.github/workflows/recomendar.yml).
 // En el PC: node scripts/recomendar.mjs --ver   (muestra las filas; con --sin-publicar no las sube)
 // OJO: los registros de GitHub Actions son públicos. Sin --ver solo se escriben cantidades, nunca títulos.
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { API, admin, pide } from './admin.mjs'
 
 const VER = process.argv.includes('--ver')
@@ -24,7 +24,7 @@ async function pool(items, fn, n = 16) {
   await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k) } }))
   return out
 }
-const full = (id) => tmdb(`movie/${id}`, { append_to_response: 'recommendations,keywords,watch/providers,release_dates' })
+const full = (id) => tmdb(`movie/${id}`, { append_to_response: 'recommendations,keywords,watch/providers' })
 
 /* ---------- Lo que has visto ---------- */
 const { entrada, marcas } = await admin('leer')
@@ -41,15 +41,15 @@ const recencia = (f) => 0.3 + 0.7 * 0.5 ** ((Date.parse(HOY) - Date.parse(f)) / 
 const datos = new Map((await pool(pelis, (p) => full(p.id))).filter(Boolean).map((d) => [d.id, d]))
 
 /* ---------- Gustos: géneros y temas ---------- */
-// Superhéroes es un solo tema (si no, sus etiquetas suman varias veces) y las escenas tras los créditos no son un gusto
+// Ser de superhéroes ni suma ni resta: esas películas compiten por lo demás, como cualquier otra. Las escenas tras los créditos tampoco cuentan
 const HEROES = /^(superhero.*|marvel cinematic universe.*|marvel comics?|dc (comics?|extended universe|universe).*|super ?power.*|supervillain|superhuman)$/i
 const RUIDO = /^(aftercreditsstinger|duringcreditsstinger|sequel)$/i
 const palabras = (d) => d.keywords?.keywords ?? []
 const esHeroes = (d) => palabras(d).some((k) => /^(superhero.*|marvel cinematic universe.*|dc (comics?|extended universe|universe).*)$/i.test(k.name))
 // Las series solo traen los números de sus temas: se traducen con los nombres vistos en las películas
-const idHeroes = new Set(), idRuido = new Set()
-const aprende = (d) => palabras(d).forEach((k) => (HEROES.test(k.name) ? idHeroes.add(k.id) : RUIDO.test(k.name) && idRuido.add(k.id)))
-const limpia = (ids) => [...new Set(ids.filter((k) => !idRuido.has(k)).map((k) => (idHeroes.has(k) ? 'heroes' : k)))]
+const idRuido = new Set()
+const aprende = (d) => palabras(d).forEach((k) => (HEROES.test(k.name) || RUIDO.test(k.name)) && idRuido.add(k.id))
+const limpia = (ids) => ids.filter((k) => !idRuido.has(k))
 const kw = (d) => limpia(palabras(d).map((k) => k.id))
 datos.forEach(aprende)
 // Los avances, combates y programas cuentan como vistos, pero no dicen qué películas gustan
@@ -85,7 +85,9 @@ for (const p of pelis.filter((x) => x.vale))
     c.por.push([pt, p.id, i])
   })
 // 2) Estrenos recientes, lo popular de cada plataforma en España y lo mejor de tus géneros
-const PLATAFORMAS = { netflix: [8, 1796], prime: [9, 119, 2100], disney: [337], hbo: [384, 1899] }
+const plataformas = JSON.parse(readFileSync(new URL('../src/data/plataformas.json', import.meta.url), 'utf8')) // las mismas que usa la app
+const PLATAFORMAS = Object.fromEntries(plataformas.map((p) => [p.id, p.tmdb]))
+const MIAS = plataformas.filter((p) => p.mia).map((p) => p.id)
 const busca = (n, votos, params) => Array.from({ length: n }, (_, i) => ({ votos, params: { sort_by: 'popularity.desc', include_adult: 'false', 'vote_count.gte': votos, 'primary_release_date.gte': `${desde || 1950}-01-01`, 'primary_release_date.lte': HOY, ...params, page: i + 1 } }))
 const top = [...generos].sort((a, b) => b[1] - a[1]).slice(0, 9).map(([id]) => id)
 const listas = [
@@ -124,18 +126,12 @@ const mt = max(temas), mg = max(generos)
 const es = (c) => c.d['watch/providers']?.results?.ES
 const en = (c, p) => (es(c)?.flatrate ?? []).some((x) => PLATAFORMAS[p].includes(x.provider_id))
 const gratis = (c) => !!(es(c)?.free?.length || es(c)?.ads?.length)
-const mias = (c) => en(c, 'netflix') || en(c, 'prime')
-/** ¿Se puede ver ya en casa? Fuera lo que sigue en cines o aún no se ha estrenado en España */
-function enCasa(c) {
-  if (['flatrate', 'free', 'ads', 'rent', 'buy'].some((k) => es(c)?.[k]?.length)) return true
-  const fechas = (c.d.release_dates?.results ?? []).find((x) => x.iso_3166_1 === 'ES')?.release_dates ?? []
-  if (fechas.some((f) => [4, 5, 6].includes(f.type) && f.release_date.slice(0, 10) <= HOY)) return true
-  const cine = fechas.filter((f) => [2, 3].includes(f.type)).map((f) => f.release_date.slice(0, 10)).sort()[0] ?? c.d.release_date
-  return cine <= hace(60)
-}
+const mias = (c) => MIAS.some((p) => en(c, p))
+/** ¿Se puede ver ya en casa? Solo si consta en alguna plataforma en España (incluida, gratis, alquiler o compra) */
+const enCasa = (c) => ['flatrate', 'free', 'ads', 'rent', 'buy'].some((k) => es(c)?.[k]?.length)
 const lista = pre.filter((c) => c.d && c.d.runtime >= 60 && !c.d.adult && c.d.poster_path && enCasa(c))
 lista.forEach((c) => aprende(c.d))
-const sagaDe = (d) => (palabras(d).some((k) => /^marvel cinematic universe/i.test(k.name)) ? 'ucm' : d.belongs_to_collection?.id)
+const sagaDe = (d) => d.belongs_to_collection?.id
 const genTop = [...generos].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id]) => id)
 const nombreGen = new Map([...datos.values()].flatMap((d) => d.genres.map((x) => [x.id, x.name.toLowerCase()])))
 /** «A y B», o «A e Infiltrados» */
@@ -172,17 +168,12 @@ lista.sort((a, b) => b.hoy - a.hoy)
 
 /* ---------- Filas ---------- */
 const usadas = new Map()
-const coge = (arr, n, repite = 2, heroes = false) => {
+const coge = (arr, n, repite = 2) => {
   const out = [], enFila = new Set()
-  let nHeroes = 0
   for (const c of arr) {
     const s = c.d.belongs_to_collection?.id
     if (out.length >= n) break
     if ((usadas.get(c.id) ?? 0) >= repite || (s && enFila.has(s))) continue
-    if (!heroes && esHeroes(c.d)) {
-      if (nHeroes >= Math.ceil((out.length + 1) / 10)) continue // como mucho, una de cada diez
-      nHeroes++
-    }
     if (s) enFila.add(s)
     out.push(c)
     suma(usadas, c.id, 1)
@@ -210,8 +201,8 @@ const dia = new Date(HOY + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric
 
 fila('top', 'Elegidas para ti', 'Según lo que has visto. Cambian cada día.', coge(f((c) => c.parecida && c.nota >= 6.5), 40, 1), true)
 fila('novedades', 'Novedades para ti', 'Estrenadas en los últimos meses', coge(lista.filter((c) => c.d.release_date >= hace(270) && c.nota >= 6.2), 40))
-fila('netflix', 'Para ti, en Netflix', `Incluidas en Netflix España a ${dia}`, coge(f((c) => en(c, 'netflix')), 40), true)
-fila('prime', 'Para ti, en Prime Video', `Incluidas en Prime Video España a ${dia}`, coge(f((c) => en(c, 'prime')), 40), true)
+const dePlataforma = (p, n) => fila(p.id, `Para ti, en ${p.nombre}`, `Incluidas en ${p.nombre} España a ${dia}`, coge(f((c) => en(c, p.id)), n), p.mia)
+for (const p of plataformas.filter((x) => x.mia)) dePlataforma(p, 40)
 const enLista = new Map(lista.map((c) => [c.id, c]))
 filas.push({ id: 'sagas', titulo: 'Sagas que tienes a medias', sub: 'Creemos que estas aún no las has visto', pelis: sagas.map((s) => s.faltan.map((x) => enLista.get(x.id)).find(Boolean)).filter(Boolean).slice(0, 40).map((c) => mini(c.d)) })
 const repetidas = pelis.filter((p) => p.fechas.length > 1 && datos.has(p.id)).sort((a, b) => b.fechas.length - a.fechas.length || b.fecha.localeCompare(a.fecha))
@@ -222,7 +213,7 @@ const filaRepetidas = ({
 fila('militar', 'Operaciones especiales y guerra', undefined, coge(f((c) => (g(c, 10752) || (k(c, /^(special forces|navy seal.*|sniper|mercenary|u\.s\. (army|marine|navy).*|black ops|hostage rescue|cia|commando|elite unit)$/i) && g(c, 28))) && !g(c, 878, 14, 16, 35)), 30))
 fila('crimen', 'Crímenes, mentes y detectives', undefined, coge(f((c) => g(c, 80, 9648) && g(c, 53, 18) && !g(c, 35, 16, 878, 14)), 30))
 fila('atracos', 'Atracos, robos y estafas', undefined, coge(f((c) => k(c, /heist|bank robbery|robbery|con artist|con man|thief/i) && !g(c, 16)), 30))
-fila('heroes', 'Superhéroes', undefined, coge(f((c) => esHeroes(c.d) && !g(c, 16)), 30, 2, true))
+fila('heroes', 'Superhéroes', undefined, coge(f((c) => esHeroes(c.d) && !g(c, 16)), 30))
 fila('scifi', 'Fin del mundo y otros mundos', undefined, coge(f((c) => g(c, 878) && !g(c, 16, 10751) && !k(c, /superhero/i)), 30))
 fila('comedia', 'Comedias para reírte', undefined, coge(f((c) => g(c, 35) && !g(c, 16, 10751, 18, 878, 14, 27, 99)), 30))
 fila('hechos', 'Basadas en hechos reales', undefined, coge(f((c) => k(c, /based on (a )?true (story|events)|biography/i) && !g(c, 99)), 30))
@@ -232,8 +223,7 @@ fila('fantasia', 'Aventuras y fantasía', undefined, coge(f((c) => g(c, 12, 14) 
 fila('animacion', 'Animación', undefined, coge(f((c) => g(c, 16)), 30))
 fila('joyas', 'Joyas poco conocidas', 'Muy buena nota y poca gente las ha visto', coge(f((c) => c.d.vote_count < 1500 && c.d.vote_count >= 200 && c.d.vote_average >= 7.2 && !g(c, 16, 99, 10402)), 30))
 fila('cortas', 'Para un rato: menos de 1 h 35', undefined, coge(f((c) => c.d.runtime < 95 && !g(c, 16)), 30))
-fila('disney', 'Para ti, en Disney+', `Incluidas en Disney+ España a ${dia}`, coge(f((c) => en(c, 'disney')), 30))
-fila('hbo', 'Para ti, en HBO Max', `Incluidas en HBO Max España a ${dia}`, coge(f((c) => en(c, 'hbo')), 30))
+for (const p of plataformas.filter((x) => !x.mia)) dePlataforma(p, 30)
 fila('gratis', 'Para ti, gratis', `Gratis y legal en España a ${dia}, a veces con anuncios`, coge(f(gratis), 30))
 // «Porque viste…»: de lo último que has visto, sin repetir género principal
 const vistosGen = new Map()
@@ -251,7 +241,7 @@ for (const p of [...pelis].sort((a, b) => b.fecha.localeCompare(a.fecha))) {
 }
 
 /* ---------- Lista larga para los filtros, de más a menos afín ---------- */
-// Variedad: en cada diez seguidas, como mucho una de superhéroes y dos de ciencia ficción; una por saga en las 200 primeras.
+// Variedad: en cada diez seguidas, como mucho dos de ciencia ficción; una por saga en las 200 primeras.
 // No se quita ninguna, solo baja de puesto.
 const orden = []
 {
@@ -263,10 +253,10 @@ const orden = []
   }
   while (cola.length && orden.length < 2500) {
     const v = orden.slice(-9)
-    const llenoH = v.some((c) => esHeroes(c.d)), llenoS = v.filter((c) => g(c, 878)).length >= 2
+    const llenoS = v.filter((c) => g(c, 878)).length >= 2
     let x = cola.findIndex((c) => {
       const id = c.d.belongs_to_collection?.id
-      return !(llenoH && esHeroes(c.d)) && !(llenoS && g(c, 878)) && !(orden.length < 200 && id && primeraDe.get(id) !== c)
+      return !(llenoS && g(c, 878)) && !(orden.length < 200 && id && primeraDe.get(id) !== c)
     })
     if (x < 0) x = 0
     orden.push(...cola.splice(x, 1))
@@ -298,9 +288,9 @@ const viejas = historial.filter((m) => m.ult && anios(m) >= 3 && anio(m) >= desd
   .sort((a, b) => b[0] - a[0]).map(([, m]) => m)
 const puestas = new Set()
 const vista = (id, titulo, sub, cumple, max, repetir) => {
-  const cuenta = new Map() // una por saga en cada fila; de Marvel, entre todas, dos
+  const cuenta = new Map() // una por saga en cada fila
   const x = viejas.filter((m) => {
-    if (!cumple(m) || (!repetir && puestas.has(m.id)) || (m.s && (cuenta.get(m.s) ?? 0) >= (m.s === 'ucm' ? 2 : 1))) return false
+    if (!cumple(m) || (!repetir && puestas.has(m.id)) || (m.s && (cuenta.get(m.s) ?? 0) >= 1)) return false
     if (m.s) suma(cuenta, m.s, 1)
     return true
   }).slice(0, max)
@@ -310,7 +300,7 @@ const vista = (id, titulo, sub, cumple, max, repetir) => {
 }
 const de = (m, ...ids) => ids.some((i) => m.genre_ids.includes(i))
 vista('volver', 'Para volver a ver', 'Las viste hace tiempo y merecen otra vez', (m) => m.n >= 6.8, 30)
-vista('volver-plataformas', 'Vuelve a verlas en Netflix o Prime', `Ya las viste y están incluidas a ${dia}`, (m) => m.en.includes('netflix') || m.en.includes('prime'), 30, true)
+vista('volver-plataformas', 'Vuelve a verlas en tus plataformas', `Ya las viste y están incluidas a ${dia}`, (m) => m.en.some((p) => MIAS.includes(p)), 30, true)
 vista('volver-reir', 'Para volver a reírte', undefined, (m) => de(m, 35) && !de(m, 16), 25)
 vista('volver-accion', 'Acción que viste hace años', undefined, (m) => de(m, 28), 30)
 vista('volver-tension', 'Suspense que ya casi no recuerdas', undefined, (m) => de(m, 53, 9648), 25)
@@ -322,6 +312,8 @@ const texto = JSON.stringify(perfil)
 console.log(`Vistas: ${visto.size} · candidatas: ${lista.length} · para filtrar: ${todas.length} · filas: ${perfil.filas.length} · ${Math.round(texto.length / 1024)} KB · consultas fallidas: ${fallos}`)
 if (fallos > 50) throw new Error('Demasiadas consultas fallidas: no se publica')
 if (VER) {
+  const T = (n) => { const x = orden.slice(0, n); return `${n}: mías ${x.filter(mias).length}, superhéroes ${x.filter((c) => esHeroes(c.d)).length}, ciencia ficción ${x.filter((c) => g(c, 878)).length}, animación ${x.filter((c) => g(c, 16)).length}` }
+  console.log(`Superhéroes en total: ${orden.filter((c) => esHeroes(c.d)).length}\n${[20, 120, 500].map(T).join('\n')}`)
   console.log(Object.fromEntries([...Object.keys(PLATAFORMAS), 'gratis'].map((p) => [p, todas.filter((t) => t.en.includes(p)).length])))
   for (const x of [...perfil.filasVistas, ...perfil.filas]) console.log(`\n## ${x.titulo} (${x.pelis.length})\n${x.pelis.slice(0, 12).map((p) => `${p.title} ${p.release_date.slice(0, 4)} ${p.vote_average}${x.id.startsWith('volver') ? ` [${p.motivo}]` : ''}`).join(' | ')}`)
   writeFileSync('privado/perfil.json', texto)

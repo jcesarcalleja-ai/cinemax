@@ -7,6 +7,7 @@ import { STREAMS } from '../data/streams'
 import { useAsync } from '../hooks/useAsync'
 import { api } from '../lib/tmdb'
 import type { Movie } from '../lib/types'
+import { apetece, useApagados } from '../store/apagados'
 import { useFavorites } from '../store/favorites'
 import { usePerfil, vistasAhora } from '../store/gustos'
 import { useContinueWatching } from '../store/progress'
@@ -27,12 +28,11 @@ export default function Home() {
   // Recomendaciones según el historial de Netflix y Prime (si se han activado en Perfil)
   const perfil = usePerfil()
   const [yaVistas] = useState(vistasAhora) // las que marques como vistas dejan de recomendarse
+  const apagados = useApagados()
   const favorites = useFavorites()
   const seed = favorites[0]
 
   const trending = useAsync(async () => (perfil ? [] : api.trending()), [!perfil])
-  const nowPlaying = useAsync(api.nowPlaying, [])
-  const upcoming = useAsync(api.upcoming, [])
   // Películas que se pueden ver dentro de CINEMAX (licencia abierta o dominio público)
   const watchable = useAsync(async () => (perfil ? [] : Promise.all(STREAMS.map((s) => api.movie(s.id)))), [!perfil])
   const continuing = useContinueWatching()
@@ -64,13 +64,6 @@ export default function Home() {
     <MovieRow title="Seguir viendo" movies={continuing as unknown as Movie[]} progress={progress} linkTo={(m) => `/ver/${m.id}`} />
   )
   const reproducibles = <MovieRow title="Para ver ahora dentro de CINEMAX" movies={watchable.data} loading={watchable.loading} />
-  const deTemporada = (
-    <>
-      <MovieRow title="Ahora en cines" movies={nowPlaying.data} loading={nowPlaying.loading} />
-      <MovieRow title="Tendencias esta semana" movies={trending.data?.slice(0, 10)} loading={trending.loading} ranked />
-      <MovieRow title="Próximos estrenos" movies={upcoming.data} loading={upcoming.loading} />
-    </>
-  )
 
   // Con tus gustos activados, Inicio responde a «¿qué peli me veo?»
   if (perfil) {
@@ -81,7 +74,7 @@ export default function Home() {
           <MovieRow
             title={f.titulo}
             subtitle={f.sub}
-            movies={f.pelis.filter((m) => !yaVistas.has(m.id))}
+            movies={f.pelis.filter((m) => !yaVistas.has(m.id) && apetece(m, apagados))}
             size={id === 'top' ? 'lg' : 'md'}
             moreTo={enlace}
           />
@@ -95,7 +88,7 @@ export default function Home() {
           <MovieRow
             title={f.titulo}
             subtitle={f.sub}
-            movies={f.pelis.filter((m) => yaVistas.has(m.id))}
+            movies={f.pelis.filter((m) => yaVistas.has(m.id) && apetece(m, apagados))}
             size={id === 'volver' ? 'lg' : 'md'}
             moreTo={enlace}
             sinEtiqueta
@@ -113,9 +106,9 @@ export default function Home() {
           {nueva('top')}
           {nueva('netflix', '/para-ti?en=netflix')}
           {nueva('prime', '/para-ti?en=prime')}
+          {nueva('hbo', '/para-ti?en=hbo')}
+          {nueva('movistar', '/para-ti?en=movistar')}
           {vista('volver-plataformas', '/vistas?en=mias')}
-          <MovieRow title="Ahora en cines" movies={nowPlaying.data} loading={nowPlaying.loading} />
-          <MovieRow title="Próximos estrenos" movies={upcoming.data} loading={upcoming.loading} />
         </div>
       </>
     )
@@ -135,7 +128,7 @@ export default function Home() {
           loading={freeES.loading}
           moreTo="/buscar?gratis=1"
         />
-        {deTemporada}
+        <MovieRow title="Tendencias esta semana" movies={trending.data?.slice(0, 10)} loading={trending.loading} ranked />
         <MovieRow title={seed ? `Porque te gusta «${seed.title}»` : 'Recomendadas'} movies={recs.data} loading={recs.loading} />
         {GENRE_ROWS.map((g, i) => (
           <MovieRow key={g.id} title={g.title} movies={genres.data?.[i]} loading={genres.loading} moreTo={`/buscar?genero=${g.id}`} />

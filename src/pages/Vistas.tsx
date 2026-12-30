@@ -5,6 +5,7 @@ import { MovieRow } from '../components/MovieRow'
 import { Rejilla } from '../components/Rejilla'
 import { QuitarFiltros, Selector } from '../components/Selector'
 import { DURACIONES, generosDe, HACE, NOTAS, pasa, plataformasDe, type Filtros } from '../lib/filtros'
+import { apetece, useApagados } from '../store/apagados'
 import { useHistorial, usePerfil, vistasAhora, type Recomendada } from '../store/gustos'
 
 const CLAVES = ['hace', 'genero', 'en', 'nota', 'dura', 'orden'] as const
@@ -12,6 +13,7 @@ const CLAVES = ['hace', 'genero', 'en', 'nota', 'dura', 'orden'] as const
 /** Lo que ya has visto, para acordarse y elegir qué repetir. */
 export default function Vistas() {
   const perfil = usePerfil()
+  const apagados = useApagados()
   // Si quitas el ✓ sin querer, la película sigue ahí hasta que salgas de la pantalla
   const [alEntrar] = useState(vistasAhora)
   const historial = useHistorial(alEntrar)
@@ -83,7 +85,7 @@ export default function Vistas() {
             key={x.id}
             title={x.titulo}
             subtitle={x.sub}
-            movies={x.pelis.filter((m) => vistas.has(m.id))}
+            movies={x.pelis.filter((m) => vistas.has(m.id) && (x.id === 'repetidas' || apetece(m, apagados)))}
             size={x.id === 'volver' ? 'lg' : 'md'}
             sinEtiqueta
           />
