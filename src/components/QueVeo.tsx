@@ -14,10 +14,27 @@ type Modo = 'nueva' | 'volver'
 interface Estado {
   modo: Modo
   f: Filtros
-  i: number
 }
 /** Se recuerda mientras la app está abierta: al volver de una ficha sigue la misma propuesta */
-let recordado: Estado = { modo: 'nueva', f: {}, i: 0 }
+let recordado: Estado = { modo: 'nueva', f: {} }
+
+/** Las descartadas con «Dame otra», de la más antigua a la última: no se vuelven a proponer (sí salen en el resto de la app) */
+const KEY = 'cinemax:descartadas:v1'
+let descartadas: number[] = (() => {
+  try {
+    return (JSON.parse(localStorage.getItem(KEY) ?? '[]') as number[]) ?? []
+  } catch {
+    return []
+  }
+})()
+function guardarDescartadas(ids: number[]) {
+  descartadas = ids
+  try {
+    localStorage.setItem(KEY, JSON.stringify(ids))
+  } catch {
+    /* almacenamiento bloqueado: se recuerdan mientras la app esté abierta */
+  }
+}
 
 /** Número estable para barajar: cambia cada día, no en cada dibujado */
 function azar(id: number) {
@@ -38,7 +55,14 @@ export function QueVeo() {
     recordado = { ...estado, ...e }
     setEstado(recordado)
   }
-  const { modo, f, i } = estado
+  const { modo, f } = estado
+  const [fuera, setFuera] = useState(descartadas)
+  const descarta = (ids: number[]) => {
+    guardarDescartadas(ids)
+    setFuera(ids)
+  }
+  // Solo lo que has pasado desde que abriste esta pantalla se puede recuperar con «Volver a la anterior»
+  const [alEntrar] = useState(fuera.length)
 
   const base = useMemo<Recomendada[]>(
     () =>
@@ -49,14 +73,18 @@ export function QueVeo() {
             .sort((a, b) => valor(b) - valor(a)),
     [modo, perfil, vistas, historial],
   )
-  // Se baraja entre las que más encajan, no entre todas
-  const lista = useMemo(
-    () => base.filter((m) => pasa(m, f)).slice(0, 120).sort((a, b) => azar(a.id) - azar(b.id)),
-    [base, f],
-  )
-  const m = lista[i % (lista.length || 1)]
-  const siguiente = lista[(i + 1) % (lista.length || 1)]
-  const filtro = (k: keyof Filtros, v: string) => cambia({ f: { ...f, [k]: v }, i: 0 })
+  // Se baraja entre las que más encajan, no entre todas. Al descartar una, entra la siguiente que más encaja.
+  const cumplen = useMemo(() => base.filter((m) => pasa(m, f)), [base, f])
+  const lista = useMemo(() => {
+    const no = new Set(fuera)
+    return cumplen.filter((m) => !no.has(m.id)).slice(0, 120).sort((a, b) => azar(a.id) - azar(b.id))
+  }, [cumplen, fuera])
+  // La última recuperada vuelve a primer plano aunque el barajado diga otra cosa
+  const [recuperada, setRecuperada] = useState<number>()
+  const m = lista.find((x) => x.id === recuperada) ?? lista[0]
+  const siguiente = lista.find((x) => x !== m)
+  const agotadas = !m && cumplen.length > 0
+  const filtro = (k: keyof Filtros, v: string) => cambia({ f: { ...f, [k]: v } })
   const donde = PLATAFORMAS.filter(([k]) => m?.en?.includes(k)).map(([, t]) => t)
 
   return (
@@ -67,7 +95,7 @@ export function QueVeo() {
         {([['nueva', 'Una nueva'], ['volver', 'Volver a ver']] as [Modo, string][]).map(([k, t]) => (
           <button
             key={k}
-            onClick={() => cambia({ modo: k, i: 0 })}
+            onClick={() => cambia({ modo: k })}
             aria-pressed={modo === k}
             className={`rounded-md py-2 text-sm font-semibold transition-colors ${modo === k ? 'bg-brand text-white' : 'text-neutral-400'}`}
           >
@@ -107,7 +135,7 @@ export function QueVeo() {
             <Link to={`/pelicula/${m.id}`} className="pressable flex items-center justify-center gap-1.5 rounded-md bg-white/15 py-2.5 font-semibold">
               <InfoIcon width={18} height={18} /> Ver ficha
             </Link>
-            <button onClick={() => cambia({ i: (i + 1) % lista.length })} className="pressable rounded-md bg-brand py-2.5 font-bold">
+            <button onClick={() => descarta([...fuera, m.id])} className="pressable rounded-md bg-brand py-2.5 font-bold">
               Dame otra
             </button>
           </div>
@@ -118,11 +146,37 @@ export function QueVeo() {
         </div>
       ) : (
         <div className="rounded-2xl bg-surface px-6 py-10 text-center text-sm text-muted">
-          {modo === 'volver' && !historial.length ? 'Tus películas vistas se están actualizando.' : 'No hay ninguna que cumpla todo eso.'}
-          <button onClick={() => cambia({ f: {}, i: 0 })} className="pressable mx-auto mt-4 block rounded-md bg-surface-2 px-4 py-2 font-semibold text-white">
+          {agotadas
+            ? 'Ya has pasado todas las que cumplen eso.'
+            : modo === 'volver' && !historial.length
+              ? 'Tus películas vistas se están actualizando.'
+              : 'No hay ninguna que cumpla todo eso.'}
+          {agotadas && (
+            <button
+              onClick={() => {
+                const estas = new Set(cumplen.map((x) => x.id))
+                descarta(fuera.filter((id) => !estas.has(id)))
+              }}
+              className="pressable mx-auto mt-4 block rounded-md bg-brand px-4 py-2 font-semibold text-white"
+            >
+              Volver a proponerlas
+            </button>
+          )}
+          <button onClick={() => cambia({ f: {} })} className="pressable mx-auto mt-4 block rounded-md bg-surface-2 px-4 py-2 font-semibold text-white">
             Quitar filtros
           </button>
         </div>
+      )}
+      {fuera.length > alEntrar && (
+        <button
+          onClick={() => {
+            setRecuperada(fuera.at(-1))
+            descarta(fuera.slice(0, -1))
+          }}
+          className="pressable mx-auto mt-1 block px-4 py-2 text-xs font-semibold text-neutral-400"
+        >
+          ↶ Volver a la anterior
+        </button>
       )}
     </section>
   )
